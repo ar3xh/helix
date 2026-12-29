@@ -1,10 +1,10 @@
-# Stream Install
+# Helix
 
 **Install an Inno Setup + FreeArc game setup without doubling the disk use.**
 
-![Stream Install window](docs/screenshot.png)
+![Helix window](docs/screenshot.png)
 
-Stream Install unpacks each `.bin` archive of a FitGirl-style setup with the setup's own decoder,
+Helix unpacks each `.bin` archive of a FitGirl-style setup with the setup's own decoder,
 checks every file that came out of it, and then deletes that archive before it starts the next one.
 Peak disk use stays close to the installed game plus one archive, so a large game can fit on a
 drive that could not hold the game and all setup files at the same time.
@@ -21,7 +21,7 @@ drive that could not hold the game and all setup files at the same time.
 
 ## Supported setups
 
-Stream Install works with **Inno Setup + FreeArc** setup folders, such as FitGirl repacks:
+Helix works with **Inno Setup + FreeArc** setup folders, such as FitGirl repacks:
 
 - `setup.exe` made with Inno Setup that holds `unarc.dll`, `arc.ini` and `CLS.ini`
 - one or more `.bin` files that are FreeArc archives (start with `ArC\x01`; each one is a complete archive)
@@ -38,7 +38,7 @@ More: [docs/supported-setups.md](docs/supported-setups.md).
 
 ## Use the window
 
-1. Start `StreamInstall.exe`.
+1. Start `Helix.exe`.
 2. Pick the **setup folder** (`setup.exe` and the `.bin` files) and the **install folder**.
    You can also drop a folder on a picker.
 3. Check the install plan and the free-space line.
@@ -50,7 +50,7 @@ progress, installed size, freed space and the activity log.
 ## Use the command line
 
 ```powershell
-StreamInstall.Cli.exe "D:\Games\Until Then" "C:\Games\Until Then"
+Helix.Cli.exe "D:\Games\Until Then" "C:\Games\Until Then"
 ```
 
 | Option | What it does |
@@ -64,28 +64,28 @@ StreamInstall.Cli.exe "D:\Games\Until Then" "C:\Games\Until Then"
 
 Exit codes: `0` success, `1` failure, `2` bad arguments, `130` cancelled.
 
-> Keep a backup of your setup files until you know the install worked. Stream Install deletes
+> Keep a backup of your setup files until you know the install worked. Helix deletes
 > archives as it goes; that is its purpose.
 
 ## Build from source
 
 ```powershell
-git clone <url of your fork or this repository>
-cd StreamInstall
-dotnet build StreamInstall.sln -c Release
-dotnet test tests/StreamInstall.Core.Tests/StreamInstall.Core.Tests.csproj -c Release
+git clone https://github.com/ar3xh/helix.git
+cd helix
+dotnet build Helix.sln -c Release
+dotnet test tests/Helix.Core.Tests/Helix.Core.Tests.csproj -c Release
 ```
 
 Build output:
 
-- `src/StreamInstall.App/bin/Release/net8.0-windows/StreamInstall.exe` — the window
-- `src/StreamInstall.Cli/bin/Release/net8.0-windows/StreamInstall.Cli.exe` — the command line tool
+- `src/Helix.App/bin/Release/net8.0-windows/Helix.exe` — the window
+- `src/Helix.Cli/bin/Release/net8.0-windows/Helix.Cli.exe` — the command line tool
 
 Publish a self-contained build that runs on PCs without .NET 8 installed:
 
 ```powershell
-dotnet publish src/StreamInstall.App/StreamInstall.App.csproj -c Release -r win-x64 --self-contained true -o publish/gui
-dotnet publish src/StreamInstall.Cli/StreamInstall.Cli.csproj -c Release -r win-x64 --self-contained true -o publish/cli
+dotnet publish src/Helix.App/Helix.App.csproj -c Release -r win-x64 --self-contained true -o publish/gui
+dotnet publish src/Helix.Cli/Helix.Cli.csproj -c Release -r win-x64 --self-contained true -o publish/cli
 ```
 
 More: [docs/building.md](docs/building.md).
@@ -105,10 +105,10 @@ Details: [docs/architecture.md](docs/architecture.md).
 
 | Path | What it is |
 | --- | --- |
-| `src/StreamInstall.Core` | Library: archive index reader, installer flow, host runner, MD5 check, CLS.ini tuner |
-| `src/StreamInstall.App` | WPF window |
-| `src/StreamInstall.Cli` | Command line tool |
-| `tests/StreamInstall.Core.Tests` | xUnit tests for the core library |
+| `src/Helix.Core` | Library: archive index reader, installer flow, host runner, MD5 check, CLS.ini tuner |
+| `src/Helix.App` | WPF window |
+| `src/Helix.Cli` | Command line tool |
+| `tests/Helix.Core.Tests` | xUnit tests for the core library |
 | `assets/tools` | Bundled `innoextract.exe`, native `unarc-host-x86.exe`, their license files |
 | `native/unarc-host` | C source of the 32-bit host and its build script |
 | `docs` | Architecture, supported setups, building, troubleshooting |

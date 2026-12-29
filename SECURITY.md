@@ -14,7 +14,7 @@ directly. We will reply as soon as possible and keep you informed about the fix.
 
 Please include:
 
-- the version of Stream Install (window: title bar; CLI: `--version`),
+- the version of Helix (window: title bar; CLI: `--version`),
 - your Windows version,
 - a description of the problem and how to reproduce it,
 - the lines from the activity log or CLI output that matter.
@@ -23,7 +23,7 @@ Never attach game files, setup.exe or `.bin` archives. Describe them instead.
 
 ## What counts as a security problem
 
-Stream Install starts a bundled 32-bit host, loads the setup's own `unarc.dll`, runs `innoextract`
+Helix starts a bundled 32-bit host, loads the setup's own `unarc.dll`, runs `innoextract`
 on `setup.exe`, and deletes setup files after a successful check. Problems we care about include:
 
 - a path traversal: writing or deleting files outside the target or setup folder,

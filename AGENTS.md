@@ -34,8 +34,8 @@ Add a blank line and a short paragraph that explains why when the summary is not
 ## Repository and remote flow
 
 - This folder is the project's git repository; `main` is the release branch.
-- Build with `dotnet build StreamInstall.sln -c Release` and test with
-  `dotnet test tests/StreamInstall.Core.Tests/StreamInstall.Core.Tests.csproj -c Release`.
+- Build with `dotnet build Helix.sln -c Release` and test with
+  `dotnet test tests/Helix.Core.Tests/Helix.Core.Tests.csproj -c Release`.
 - Work is kept in this folder as a clean series of commits. When you are asked to push, replace
   the remote branch with this local history: `git push --force origin main` (override the old
   history, do not merge it). Do not push unless you are asked to.

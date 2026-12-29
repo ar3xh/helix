@@ -8,9 +8,9 @@
 
 ## Checklist
 
-- [ ] `dotnet build StreamInstall.sln -c Release` passes with no warnings
-- [ ] `dotnet test tests/StreamInstall.Core.Tests/StreamInstall.Core.Tests.csproj -c Release` passes
-- [ ] Logic changes in `StreamInstall.Core` have tests
+- [ ] `dotnet build Helix.sln -c Release` passes with no warnings
+- [ ] `dotnet test tests/Helix.Core.Tests/Helix.Core.Tests.csproj -c Release` passes
+- [ ] Logic changes in `Helix.Core` have tests
 - [ ] Deletion rules are kept: a `.bin` is deleted only after its files are unpacked and checked
 - [ ] `CHANGELOG.md` is updated under `## [Unreleased]` for user-visible changes
 - [ ] `docs/` is updated when behavior or support changes

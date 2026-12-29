@@ -20,24 +20,24 @@ jobs:
           dotnet-version: 8.0.x
 
       - name: Test
-        run: dotnet test tests/StreamInstall.Core.Tests/StreamInstall.Core.Tests.csproj -c Release
+        run: dotnet test tests/Helix.Core.Tests/Helix.Core.Tests.csproj -c Release
 
       - name: Publish window app
-        run: dotnet publish src/StreamInstall.App/StreamInstall.App.csproj -c Release -r win-x64 --self-contained true -o publish/gui
+        run: dotnet publish src/Helix.App/Helix.App.csproj -c Release -r win-x64 --self-contained true -o publish/gui
 
       - name: Publish command line tool
-        run: dotnet publish src/StreamInstall.Cli/StreamInstall.Cli.csproj -c Release -r win-x64 --self-contained true -o publish/cli
+        run: dotnet publish src/Helix.Cli/Helix.Cli.csproj -c Release -r win-x64 --self-contained true -o publish/cli
 
       - name: Zip builds
         shell: pwsh
         run: |
-          Compress-Archive -Path publish/gui/* -DestinationPath StreamInstall-win-x64.zip
-          Compress-Archive -Path publish/cli/* -DestinationPath StreamInstall.Cli-win-x64.zip
+          Compress-Archive -Path publish/gui/* -DestinationPath Helix-win-x64.zip
+          Compress-Archive -Path publish/cli/* -DestinationPath Helix.Cli-win-x64.zip
 
       - name: Create GitHub release
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            StreamInstall-win-x64.zip
-            StreamInstall.Cli-win-x64.zip
+            Helix-win-x64.zip
+            Helix.Cli-win-x64.zip
           generate_release_notes: true

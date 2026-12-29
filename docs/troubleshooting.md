@@ -1,7 +1,7 @@
 # Troubleshooting
 
 The activity log in the window (and the CLI output) tells you what happened. The window also
-writes unexpected errors to `%TEMP%\streaminstall-error.log`.
+writes unexpected errors to `%TEMP%\helix-error.log`.
 
 ## "Administrator rights were not granted"
 
@@ -13,7 +13,7 @@ CLI: do not use `--no-elevate` unless the terminal is already elevated.
 ## "setup.exe has no unarc.dll. This is not an Inno Setup + FreeArc installer..."
 
 `setup.exe` was read, but it does not contain the expected FreeArc tools. The folder is a different
-kind of installer. Stream Install supports only Inno Setup + FreeArc setups. Nothing was changed.
+kind of installer. Helix supports only Inno Setup + FreeArc setups. Nothing was changed.
 
 ## "<name> is not a FreeArc archive."
 
@@ -37,10 +37,10 @@ works for files listed in `fitgirl.md5`. If extraction also fails, the `.bin` fi
 This usually means the codec could not get enough memory.
 
 - Close other programs that use much RAM, then run again.
-- Stream Install already lowers the `CLS.ini` memory limits for the PC it runs on. If it still
+- Helix already lowers the `CLS.ini` memory limits for the PC it runs on. If it still
   fails, edit the extracted `CLS.ini` is not possible (it is temporary), so instead run again after
   freeing memory.
-- Check that the target drive has free space during extraction (the `.stream-install-tmp` folder
+- Check that the target drive has free space during extraction (the `.helix-tmp` folder
   is on the target drive).
 
 The failed archive is kept. Run the install again to retry.
@@ -58,8 +58,8 @@ kept. Check free space and memory, then run again.
 
 ## The window closes and a "could not start" message appears
 
-The error is also written to `%TEMP%\streaminstall-error.log`. Make sure the complete build or
-release was unpacked, including the `bin` folder next to `StreamInstall.exe`.
+The error is also written to `%TEMP%\helix-error.log`. Make sure the complete build or
+release was unpacked, including the `bin` folder next to `Helix.exe`.
 
 ## A stale `bin` folder is missing
 

@@ -1,6 +1,6 @@
 # Supported setups
 
-Stream Install works with **Inno Setup + FreeArc** setup folders, such as FitGirl repacks.
+Helix works with **Inno Setup + FreeArc** setup folders, such as FitGirl repacks.
 
 ## What the folder must contain
 

@@ -3,16 +3,16 @@
 ## Parts
 
 ```
-StreamInstall.App (WPF window) ─┐
-                                ├──> StreamInstall.Core ──> unarc-host-x86.exe (32-bit C host, launched)
-StreamInstall.Cli (console)   ──┘                         ──> innoextract.exe (process)
+Helix.App (WPF window) ─┐
+                                ├──> Helix.Core ──> unarc-host-x86.exe (32-bit C host, launched)
+Helix.Cli (console)   ──┘                         ──> innoextract.exe (process)
                                                           ──> setup's unarc.dll + codecs (inside the host)
 ```
 
-- **Core** (`src/StreamInstall.Core`) holds all logic and no UI types. It targets `net8.0-windows`.
-- **App** (`src/StreamInstall.App`) is a WPF app with a dark theme. `MainViewModel` binds to
+- **Core** (`src/Helix.Core`) holds all logic and no UI types. It targets `net8.0-windows`.
+- **App** (`src/Helix.App`) is a WPF app with a dark theme. `MainViewModel` binds to
   `Installer` callbacks and moves them to the UI thread with the dispatcher.
-- **Cli** (`src/StreamInstall.Cli`) parses arguments, prints a progress bar and calls Core.
+- **Cli** (`src/Helix.Cli`) parses arguments, prints a progress bar and calls Core.
 - **Native host** (`native/unarc-host/unarc-host.c`, built as `assets/tools/unarc-host-x86.exe`) is a
   32-bit program. `unarc.dll` in the setup is 32-bit x86, so it can only be loaded by a 32-bit process.
 
@@ -28,7 +28,7 @@ StreamInstall.Cli (console)   ──┘                         ──> innoextr
 4. **Tools** — run `innoextract.exe -e -d <work>\setup --silent setup.exe`; copy
    `unarc-host-x86.exe` next to the extracted `unarc.dll`; copy files from `setup/app` into the
    target folder (for example `_Redist`).
-5. **Temp and codec settings** — create `<target>\.stream-install-tmp`; tune `CLS.ini`
+5. **Temp and codec settings** — create `<target>\.helix-tmp`; tune `CLS.ini`
    (see below).
 6. **For each archive** (first to last):
    - run `unarc-host-x86.exe <tools> x <archive> -o+ -cfg<tools>\arc.ini -dp<target> -w<worktmp>`

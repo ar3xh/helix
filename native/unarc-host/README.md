@@ -16,7 +16,7 @@ It does four things:
    this mapping to learn the shared-memory prefix; the real installer creates it too.
 3. Calls `FreeArcExtract` with the installer callback, so overwrite is answered with `y`, password
    with `n`, and progress is printed.
-4. Prints progress lines on stdout for Stream Install:
+4. Prints progress lines on stdout for Helix:
 
 ```
 read <mb> <total_mb> <write_mb>
@@ -34,7 +34,7 @@ Exit code: `0` when `result` is `0`, `1` when the decoder failed, `2` for usage 
 unarc-host-x86.exe <tools_dir> <x|t|l> <archive> [extra unarc options...]
 ```
 
-Stream Install runs it as:
+Helix runs it as:
 
 ```
 unarc-host-x86.exe <tools_dir> x <archive> -o+ -cfg<tools_dir>\arc.ini -dp<target> -w<work_tmp>

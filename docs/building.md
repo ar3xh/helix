@@ -17,8 +17,8 @@ It must print an `8.0.x` version. The runtime alone is not enough; you need the 
 ## Build and test
 
 ```powershell
-dotnet build StreamInstall.sln -c Release
-dotnet test tests/StreamInstall.Core.Tests/StreamInstall.Core.Tests.csproj -c Release --no-build
+dotnet build Helix.sln -c Release
+dotnet test tests/Helix.Core.Tests/Helix.Core.Tests.csproj -c Release --no-build
 ```
 
 The build copies the bundled tools (`assets/tools`) into a `bin` folder next to each program.
@@ -29,10 +29,10 @@ You can start them from the build folder without extra setup.
 
 ```powershell
 # window
-.\src\StreamInstall.App\bin\Release\net8.0-windows\StreamInstall.exe
+.\src\Helix.App\bin\Release\net8.0-windows\Helix.exe
 
 # command line
-.\src\StreamInstall.Cli\bin\Release\net8.0-windows\StreamInstall.Cli.exe --help
+.\src\Helix.Cli\bin\Release\net8.0-windows\Helix.Cli.exe --help
 ```
 
 ## Publish a self-contained build
@@ -41,8 +41,8 @@ The default build needs the .NET 8 Desktop Runtime on the PC. To make folders th
 .NET installed:
 
 ```powershell
-dotnet publish src/StreamInstall.App/StreamInstall.App.csproj -c Release -r win-x64 --self-contained true -o publish/gui
-dotnet publish src/StreamInstall.Cli/StreamInstall.Cli.csproj -c Release -r win-x64 --self-contained true -o publish/cli
+dotnet publish src/Helix.App/Helix.App.csproj -c Release -r win-x64 --self-contained true -o publish/gui
+dotnet publish src/Helix.Cli/Helix.Cli.csproj -c Release -r win-x64 --self-contained true -o publish/cli
 ```
 
 Zip the folders and share them. The release workflow does this for every `v*` tag.
@@ -51,10 +51,10 @@ Zip the folders and share them. The release workflow does this for every `v*` ta
 
 | Project | Target | Packages |
 | --- | --- | --- |
-| `StreamInstall.Core` | `net8.0-windows` | SharpCompress 0.50.12 (MIT) — raw LZMA1 decoding for archive indexes |
-| `StreamInstall.App` | `net8.0-windows`, WPF | none beyond Core |
-| `StreamInstall.Cli` | `net8.0-windows` | none beyond Core |
-| `StreamInstall.Core.Tests` | `net8.0-windows` | xUnit, Microsoft.NET.Test.Sdk |
+| `Helix.Core` | `net8.0-windows` | SharpCompress 0.50.12 (MIT) — raw LZMA1 decoding for archive indexes |
+| `Helix.App` | `net8.0-windows`, WPF | none beyond Core |
+| `Helix.Cli` | `net8.0-windows` | none beyond Core |
+| `Helix.Core.Tests` | `net8.0-windows` | xUnit, Microsoft.NET.Test.Sdk |
 
 Version numbers are in `Directory.Build.props` (`<Version>`). The window shows the value in its
 title bar.

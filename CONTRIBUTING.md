@@ -1,4 +1,4 @@
-# Contributing to Stream Install
+# Contributing to Helix
 
 Thanks for your interest. This page explains how to set up, build, test and send changes.
 
@@ -9,34 +9,34 @@ Thanks for your interest. This page explains how to set up, build, test and send
 3. Build and test:
 
    ```powershell
-   dotnet build StreamInstall.sln -c Release
-   dotnet test tests/StreamInstall.Core.Tests/StreamInstall.Core.Tests.csproj -c Release
+   dotnet build Helix.sln -c Release
+   dotnet test tests/Helix.Core.Tests/Helix.Core.Tests.csproj -c Release
    ```
 
 4. Start the window:
 
    ```powershell
-   .\src\StreamInstall.App\bin\Release\net8.0-windows\StreamInstall.exe
+   .\src\Helix.App\bin\Release\net8.0-windows\Helix.exe
    ```
 
 The solution has four projects:
 
 | Project | Type | Notes |
 | --- | --- | --- |
-| `src/StreamInstall.Core` | class library | All install logic. No WPF types. |
-| `src/StreamInstall.App` | WPF app | Window, view models, theme. |
-| `src/StreamInstall.Cli` | console app | Thin wrapper around Core. |
-| `tests/StreamInstall.Core.Tests` | xUnit | Tests for Core. |
+| `src/Helix.Core` | class library | All install logic. No WPF types. |
+| `src/Helix.App` | WPF app | Window, view models, theme. |
+| `src/Helix.Cli` | console app | Thin wrapper around Core. |
+| `tests/Helix.Core.Tests` | xUnit | Tests for Core. |
 
 ## Where to change what
 
-- **Install flow, verification, deletion rules** → `src/StreamInstall.Core/Install/Installer.cs`
-- **Archive index reading (footer, directory, LZMA)** → `src/StreamInstall.Core/Archive/FreeArcArchiveReader.cs`
-- **Talking to `unarc-host-x86.exe`** → `src/StreamInstall.Core/Extraction/UnarcHost.cs`
-- **`CLS.ini` memory tuning** → `src/StreamInstall.Core/Cls/ClsIniTuner.cs`
-- **MD5 checking** → `src/StreamInstall.Core/Verification/Md5Verifier.cs`
-- **Window layout and theme** → `src/StreamInstall.App/MainWindow.xaml`, `Themes/`
-- **View state and commands** → `src/StreamInstall.App/ViewModels/MainViewModel.cs`
+- **Install flow, verification, deletion rules** → `src/Helix.Core/Install/Installer.cs`
+- **Archive index reading (footer, directory, LZMA)** → `src/Helix.Core/Archive/FreeArcArchiveReader.cs`
+- **Talking to `unarc-host-x86.exe`** → `src/Helix.Core/Extraction/UnarcHost.cs`
+- **`CLS.ini` memory tuning** → `src/Helix.Core/Cls/ClsIniTuner.cs`
+- **MD5 checking** → `src/Helix.Core/Verification/Md5Verifier.cs`
+- **Window layout and theme** → `src/Helix.App/MainWindow.xaml`, `Themes/`
+- **View state and commands** → `src/Helix.App/ViewModels/MainViewModel.cs`
 - **Native host (C)** → `native/unarc-host/unarc-host.c`
 
 ## Coding rules
@@ -46,7 +46,7 @@ The solution has four projects:
 - Nullable reference types are enabled. Do not use `!` unless you explain why in a comment.
 - Public types and non-obvious methods get a short XML doc comment.
 - The window shows no technical details the user does not need; put details in the activity log.
-- Keep `StreamInstall.Core` free of WPF dependencies.
+- Keep `Helix.Core` free of WPF dependencies.
 
 ## Safety rules (important)
 
@@ -57,7 +57,7 @@ The tool deletes files. Keep these rules in every change:
 3. Never write outside the target folder. Use `Md5Verifier.ResolveInside` for archive paths.
 4. Do not weaken the free-space check or the 400 MB safety margin without a test and a note in the PR.
 5. Unit tests must not touch real game files. Build small archives in code (`TestSupport/ArCBuilder.cs`)
-   or use `tests/StreamInstall.Core.Tests/TestData`.
+   or use `tests/Helix.Core.Tests/TestData`.
 
 ## Tests
 
@@ -65,7 +65,7 @@ The tool deletes files. Keep these rules in every change:
 - Run them with:
 
   ```powershell
-  dotnet test tests/StreamInstall.Core.Tests/StreamInstall.Core.Tests.csproj -c Release
+  dotnet test tests/Helix.Core.Tests/Helix.Core.Tests.csproj -c Release
   ```
 
 - Real installs need a FitGirl-style setup and administrator rights. Test with hard-linked copies
