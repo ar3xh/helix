@@ -1,0 +1,654 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.IO;
+using System.Reflection;
+using System.Text;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Threading;
+using StreamInstall.App.Services;
+using StreamInstall.Core;
+using StreamInstall.Core.Archive;
+using StreamInstall.Core.Install;
+using StreamInstall.Core.Platform;
+using StreamInstall.Core.Util;
+
+namespace StreamInstall.App.ViewModels;
+
+/// <summary>State and actions of the main window.</summary>
+public sealed class MainViewModel : ObservableObject
+{
+    private static readonly Brush MutedBrush = Freeze("#94A3B8");
+    private static readonly Brush SuccessBrush = Freeze("#34D399");
+    private static readonly Brush WarningBrush = Freeze("#FBBF24");
+    private static readonly Brush DangerBrush = Freeze("#F87171");
+    private static readonly Brush RunningBrush = Freeze("#7DD3FC");
+
+    private readonly Dispatcher _dispatcher;
+    private readonly IFolderPicker _folderPicker;
+    private readonly bool _noElevate;
+    private readonly bool _startedElevated;
+    private readonly StringBuilder _log = new();
+    private CancellationTokenSource? _planCts;
+    private CancellationTokenSource? _installCts;
+
+    private string _setupPath;
+    private string _targetPath;
+    private string _planSummary = "Pick the folder that has setup.exe and the .bin archives.";
+    private Brush _planSummaryBrush = MutedBrush;
+    private string _planTitle = "Install plan";
+    private bool _hasArchives;
+    private bool _planReady;
+    private bool _isInstalling;
+    private double _progressPercent;
+    private string _progressDetail = "Ready when you are.";
+    private string _statusText = "Ready";
+    private Brush _statusBrush = MutedBrush;
+    private string _installedText = "0 B";
+    private string _freedText = "0 B";
+    private string _filesText = "0";
+    private string _freeSpaceText = "Pick the install folder";
+    private string _logText = "";
+    private bool _keepSetup;
+    private bool _verifyHashes = true;
+
+    public MainViewModel(IFolderPicker folderPicker, AppArguments args)
+    {
+        _folderPicker = folderPicker;
+        _dispatcher = Dispatcher.CurrentDispatcher;
+        _noElevate = args.NoElevate;
+        _startedElevated = args.Elevated;
+        _keepSetup = args.KeepSetup;
+        _verifyHashes = args.Verify;
+        _setupPath = args.Setup ?? "";
+        _targetPath = args.Target ?? "";
+
+        BrowseSetupCommand = new RelayCommand(BrowseSetup, () => !IsInstalling);
+        BrowseTargetCommand = new RelayCommand(BrowseTarget, () => !IsInstalling);
+        InstallCommand = new AsyncRelayCommand(InstallAsync, () => CanInstall);
+        CancelCommand = new RelayCommand(CancelInstall, () => IsInstalling);
+
+        AdminNote = Elevation.IsAdministrator()
+            ? "Running with administrator rights. The extraction codecs work."
+            : _noElevate
+                ? "Administrator rights are off (--no-elevate). Extraction can fail if Windows blocks the codecs."
+                : "Windows will ask for administrator rights when the install starts. The codecs need them.";
+
+        AppendLog("Stream Install " + VersionText + " ready.");
+        UpdateFreeSpace();
+        if (_setupPath.Length > 0 || _targetPath.Length > 0)
+        {
+            _ = RefreshPlanAsync();
+        }
+    }
+
+    public event EventHandler? CloseRequested;
+
+    public string VersionText => "v" + (Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.0.0");
+
+    public string AdminNote { get; }
+
+    public ObservableCollection<ArchiveItemViewModel> Archives { get; } = new();
+
+    public RelayCommand BrowseSetupCommand { get; }
+
+    public RelayCommand BrowseTargetCommand { get; }
+
+    public AsyncRelayCommand InstallCommand { get; }
+
+    public RelayCommand CancelCommand { get; }
+
+    public bool CloseWhenStopped { get; set; }
+
+    public string SetupPath
+    {
+        get => _setupPath;
+        set
+        {
+            if (SetProperty(ref _setupPath, value))
+            {
+                OnPathsChanged();
+            }
+        }
+    }
+
+    public string TargetPath
+    {
+        get => _targetPath;
+        set
+        {
+            if (SetProperty(ref _targetPath, value))
+            {
+                OnPathsChanged();
+            }
+        }
+    }
+
+    public string PlanTitle
+    {
+        get => _planTitle;
+        private set => SetProperty(ref _planTitle, value);
+    }
+
+    public string PlanSummary
+    {
+        get => _planSummary;
+        private set => SetProperty(ref _planSummary, value);
+    }
+
+    public Brush PlanSummaryBrush
+    {
+        get => _planSummaryBrush;
+        private set => SetProperty(ref _planSummaryBrush, value);
+    }
+
+    public bool HasArchives
+    {
+        get => _hasArchives;
+        private set
+        {
+            if (SetProperty(ref _hasArchives, value))
+            {
+                OnPropertyChanged(nameof(EmptyPlanVisibility));
+            }
+        }
+    }
+
+    public Visibility EmptyPlanVisibility => HasArchives ? Visibility.Collapsed : Visibility.Visible;
+
+    public bool IsInstalling
+    {
+        get => _isInstalling;
+        private set
+        {
+            if (!SetProperty(ref _isInstalling, value))
+            {
+                return;
+            }
+
+            OnPropertyChanged(nameof(IsIdle));
+            OnPropertyChanged(nameof(CanInstall));
+            OnPropertyChanged(nameof(InstallButtonText));
+            OnPropertyChanged(nameof(CancelVisibility));
+            OnPropertyChanged(nameof(InstallingVisibility));
+            InstallCommand.RaiseCanExecuteChanged();
+            CancelCommand.RaiseCanExecuteChanged();
+            BrowseSetupCommand.RaiseCanExecuteChanged();
+            BrowseTargetCommand.RaiseCanExecuteChanged();
+        }
+    }
+
+    public bool IsIdle => !_isInstalling;
+
+    public bool CanInstall => !_isInstalling && _planReady && SetupPath.Trim().Length > 0 && TargetPath.Trim().Length > 0;
+
+    public string InstallButtonText => _isInstalling ? "Installing ..." : "Install and free space";
+
+    public Visibility CancelVisibility => _isInstalling ? Visibility.Visible : Visibility.Collapsed;
+
+    public Visibility InstallingVisibility => _isInstalling ? Visibility.Visible : Visibility.Collapsed;
+
+    public double ProgressPercent
+    {
+        get => _progressPercent;
+        private set
+        {
+            if (SetProperty(ref _progressPercent, value))
+            {
+                OnPropertyChanged(nameof(PercentText));
+            }
+        }
+    }
+
+    public string PercentText => string.Create(CultureInfo.InvariantCulture, $"{_progressPercent:0}%");
+
+    public string ProgressDetail
+    {
+        get => _progressDetail;
+        private set => SetProperty(ref _progressDetail, value);
+    }
+
+    public string StatusText
+    {
+        get => _statusText;
+        private set => SetProperty(ref _statusText, value);
+    }
+
+    public Brush StatusBrush
+    {
+        get => _statusBrush;
+        private set => SetProperty(ref _statusBrush, value);
+    }
+
+    public string InstalledText
+    {
+        get => _installedText;
+        private set => SetProperty(ref _installedText, value);
+    }
+
+    public string FreedText
+    {
+        get => _freedText;
+        private set => SetProperty(ref _freedText, value);
+    }
+
+    public string FilesText
+    {
+        get => _filesText;
+        private set => SetProperty(ref _filesText, value);
+    }
+
+    public string FreeSpaceText
+    {
+        get => _freeSpaceText;
+        private set => SetProperty(ref _freeSpaceText, value);
+    }
+
+    public string LogText
+    {
+        get => _logText;
+        private set => SetProperty(ref _logText, value);
+    }
+
+    public bool VerifyHashes
+    {
+        get => _verifyHashes;
+        set => SetProperty(ref _verifyHashes, value);
+    }
+
+    public bool KeepSetup
+    {
+        get => _keepSetup;
+        set => SetProperty(ref _keepSetup, value);
+    }
+
+    /// <summary>Called when the window is closed during an install: stop the host, then close.</summary>
+    public void RequestCloseDuringInstall()
+    {
+        CloseWhenStopped = true;
+        CancelInstall();
+    }
+
+    private void BrowseSetup()
+    {
+        string? folder = _folderPicker.PickFolder("Pick the setup folder (setup.exe and .bin archives)", SetupPath);
+        if (folder is not null)
+        {
+            SetupPath = folder;
+        }
+    }
+
+    private void BrowseTarget()
+    {
+        string? folder = _folderPicker.PickFolder("Pick the install folder", TargetPath);
+        if (folder is not null)
+        {
+            TargetPath = folder;
+        }
+    }
+
+    private void OnPathsChanged()
+    {
+        _planReady = false;
+        OnPropertyChanged(nameof(CanInstall));
+        InstallCommand.RaiseCanExecuteChanged();
+        UpdateFreeSpace();
+        _ = RefreshPlanAsync();
+    }
+
+    private async Task RefreshPlanAsync()
+    {
+        _planCts?.Cancel();
+        _planCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _planCts = cts;
+        CancellationToken token = cts.Token;
+
+        string setup = SetupPath.Trim();
+        string target = TargetPath.Trim();
+        Archives.Clear();
+        HasArchives = false;
+        _planReady = false;
+        OnPropertyChanged(nameof(CanInstall));
+        InstallCommand.RaiseCanExecuteChanged();
+
+        if (setup.Length == 0)
+        {
+            PlanTitle = "Install plan";
+            SetPlanSummary("Pick the folder that has setup.exe and the .bin archives.", MutedBrush);
+            return;
+        }
+
+        if (!Directory.Exists(setup))
+        {
+            PlanTitle = "Install plan";
+            SetPlanSummary("Setup folder not found: " + setup, WarningBrush);
+            return;
+        }
+
+        try
+        {
+            await Task.Delay(120, token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        IReadOnlyList<ArchiveInfo>? archives = null;
+        string? error = null;
+        var notes = new List<string>();
+        try
+        {
+            archives = await Task.Run(
+                () => new Installer(
+                    new InstallOptions { SetupDirectory = setup, TargetDirectory = target.Length > 0 ? target : setup },
+                    log: notes.Add).Plan(),
+                token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (InstallException ex)
+        {
+            error = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+
+        if (token.IsCancellationRequested)
+        {
+            return;
+        }
+
+        if (error is not null || archives is null)
+        {
+            PlanTitle = "Install plan";
+            SetPlanSummary(error ?? "Could not read the setup folder.", WarningBrush);
+            return;
+        }
+
+        int index = 0;
+        foreach (ArchiveInfo archive in archives)
+        {
+            Archives.Add(new ArchiveItemViewModel(archive, index++));
+        }
+
+        HasArchives = Archives.Count > 0;
+        PlanTitle = Archives.Count == 1 ? "Install plan \u00b7 1 archive" : $"Install plan \u00b7 {Archives.Count} archives";
+        _planReady = Archives.Count > 0;
+        UpdatePlanSummary(archives, target);
+        OnPropertyChanged(nameof(CanInstall));
+        InstallCommand.RaiseCanExecuteChanged();
+    }
+
+    private void UpdatePlanSummary(IReadOnlyList<ArchiveInfo> archives, string target)
+    {
+        int unknownCount = archives.Count(a => a.TotalBytes is null);
+        if (unknownCount > 0)
+        {
+            SetPlanSummary($"Unpacked size is unknown for {unknownCount} archive(s). Extraction still works.", MutedBrush);
+            return;
+        }
+
+        long unpacked = archives.Sum(a => a.TotalBytes ?? 0);
+        long bins = archives.Sum(a => a.SizeBytes);
+        if (target.Length == 0)
+        {
+            SetPlanSummary($"{HumanSize.Format(unpacked)} to unpack. Pick the install folder to check free space.", MutedBrush);
+            return;
+        }
+
+        long? free = TryGetFreeSpace(target);
+        if (free is null)
+        {
+            SetPlanSummary($"{HumanSize.Format(unpacked)} to unpack from {HumanSize.Format(bins)} of archives.", MutedBrush);
+            return;
+        }
+
+        long needed = unpacked + Installer.SafetyMarginBytes;
+        if (free.Value + bins >= needed)
+        {
+            SetPlanSummary(
+                $"{HumanSize.Format(unpacked)} to unpack. After deleting the archives the drive has {HumanSize.Format(free.Value + bins)} free: enough space.",
+                SuccessBrush);
+        }
+        else
+        {
+            SetPlanSummary(
+                $"Not enough space: {HumanSize.Format(free.Value + bins)} free after deleting the archives, but the install needs {HumanSize.Format(needed)} (with a 400 MB safety margin).",
+                DangerBrush);
+        }
+    }
+
+    private async Task InstallAsync()
+    {
+        if (IsInstalling)
+        {
+            return;
+        }
+
+        string setup = SetupPath.Trim();
+        string target = TargetPath.Trim();
+        if (setup.Length == 0 || target.Length == 0)
+        {
+            return;
+        }
+
+        // The codecs need administrator rights: open a new, elevated window for the install.
+        if (!Elevation.IsAdministrator() && !_noElevate && !_startedElevated)
+        {
+            var args = new List<string> { "--elevated", "--setup", setup, "--target", target };
+            if (KeepSetup)
+            {
+                args.Add("--keep-setup");
+            }
+
+            if (!VerifyHashes)
+            {
+                args.Add("--no-verify");
+            }
+
+            if (Elevation.TryStartElevated(args))
+            {
+                CloseRequested?.Invoke(this, EventArgs.Empty);
+                return;
+            }
+
+            AppendLog("ERROR: Administrator rights were not granted. The codecs need them.");
+            SetStatus("Administrator rights are required", WarningBrush);
+            return;
+        }
+
+        _installCts?.Dispose();
+        _installCts = new CancellationTokenSource();
+        CancellationToken token = _installCts.Token;
+        CloseWhenStopped = false;
+
+        _log.Clear();
+        LogText = "";
+        AppendLog("Installing from " + setup);
+        AppendLog("Target folder: " + target);
+        foreach (ArchiveItemViewModel item in Archives)
+        {
+            item.Reset();
+        }
+
+        ProgressPercent = 0;
+        ProgressDetail = "Reading setup.exe ...";
+        InstalledText = "0 B";
+        FreedText = "0 B";
+        FilesText = "0";
+        SetStatus("Installing", RunningBrush);
+        IsInstalling = true;
+
+        var options = new InstallOptions
+        {
+            SetupDirectory = setup,
+            TargetDirectory = target,
+            KeepSetup = KeepSetup,
+            Verify = VerifyHashes,
+        };
+        var installer = new Installer(options, log: line => _dispatcher.BeginInvoke(() => AppendLog(line)));
+        var progress = new Progress<InstallProgress>(OnProgress);
+        InstallResult? result = null;
+        try
+        {
+            result = await installer.RunAsync(progress, ev => _dispatcher.BeginInvoke(() => OnInstallEvent(ev)), token);
+        }
+        catch (Exception ex)
+        {
+            AppendLog("ERROR: " + ex.Message);
+        }
+        finally
+        {
+            IsInstalling = false;
+        }
+
+        if (result is null)
+        {
+            foreach (ArchiveItemViewModel item in Archives)
+            {
+                item.MarkStopped();
+            }
+
+            SetStatus("Install did not finish", DangerBrush);
+            return;
+        }
+
+        InstalledText = HumanSize.Format(result.InstalledBytes);
+        FreedText = HumanSize.Format(result.FreedBytes);
+        FilesText = result.FilesInstalled.ToString("N0", CultureInfo.InvariantCulture);
+
+        if (result.Outcome == InstallOutcome.Success)
+        {
+            ProgressPercent = 100;
+            ProgressDetail = "All archives are installed and removed.";
+            SetStatus("Install finished", SuccessBrush);
+            _planReady = false;
+            SetPlanSummary("All archives are installed. The setup files were removed, so the space is free.", SuccessBrush);
+            OnPropertyChanged(nameof(CanInstall));
+            InstallCommand.RaiseCanExecuteChanged();
+        }
+        else
+        {
+            foreach (ArchiveItemViewModel item in Archives)
+            {
+                item.MarkStopped();
+            }
+
+            SetStatus(
+                result.Outcome == InstallOutcome.Cancelled ? "Stopped \u00b7 archive kept" : "Install did not finish",
+                result.Outcome == InstallOutcome.Cancelled ? WarningBrush : DangerBrush);
+        }
+
+        UpdateFreeSpace();
+        if (CloseWhenStopped)
+        {
+            CloseRequested?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private void CancelInstall()
+    {
+        _installCts?.Cancel();
+        ProgressDetail = "Stopping ...";
+        SetStatus("Stopping", WarningBrush);
+    }
+
+    private void OnProgress(InstallProgress progress)
+    {
+        ProgressPercent = progress.Fraction * 100.0;
+        if (progress.Status.Length > 0)
+        {
+            ProgressDetail = progress.Status;
+        }
+    }
+
+    private void OnInstallEvent(InstallEvent ev)
+    {
+        ArchiveItemViewModel? item = ev.ArchiveName is null
+            ? null
+            : Archives.FirstOrDefault(a => a.Name == ev.ArchiveName);
+        switch (ev.Kind)
+        {
+            case InstallEventKind.ArchiveStarted:
+                item?.BeginExtract();
+                ProgressDetail = "Extracting " + ev.ArchiveName + " ...";
+                break;
+            case InstallEventKind.ArchiveProgress:
+                item?.SetFraction(ev.ArchiveFraction);
+                break;
+            case InstallEventKind.ArchiveCompleted:
+                item?.Complete(ev.FileCount);
+                break;
+            case InstallEventKind.ArchiveDeleted:
+                item?.MarkDeleted(ev.FreedBytes);
+                break;
+            case InstallEventKind.ArchiveFailed:
+                item?.Fail();
+                break;
+        }
+    }
+
+    private void AppendLog(string message)
+    {
+        _log.Append('[').Append(DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture)).Append("] ").AppendLine(message);
+        LogText = _log.ToString();
+    }
+
+    private void SetStatus(string text, Brush brush)
+    {
+        StatusText = text;
+        StatusBrush = brush;
+    }
+
+    private void SetPlanSummary(string text, Brush brush)
+    {
+        PlanSummary = text;
+        PlanSummaryBrush = brush;
+    }
+
+    private void UpdateFreeSpace()
+    {
+        string target = TargetPath.Trim();
+        long? free = target.Length == 0 ? null : TryGetFreeSpace(target);
+        if (free is null)
+        {
+            FreeSpaceText = "Pick the install folder";
+            return;
+        }
+
+        string root = Path.GetPathRoot(Path.GetFullPath(target))?.TrimEnd('\\') ?? "";
+        FreeSpaceText = $"{root} \u00b7 {HumanSize.Format(free.Value)} free";
+    }
+
+    private static long? TryGetFreeSpace(string directory)
+    {
+        try
+        {
+            string full = Path.GetFullPath(directory);
+            string? root = Path.GetPathRoot(full);
+            if (string.IsNullOrEmpty(root))
+            {
+                return null;
+            }
+
+            return new DriveInfo(root).AvailableFreeSpace;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private static Brush Freeze(string color)
+    {
+        var brush = (SolidColorBrush)new BrushConverter().ConvertFromString(color)!;
+        brush.Freeze();
+        return brush;
+    }
+}
