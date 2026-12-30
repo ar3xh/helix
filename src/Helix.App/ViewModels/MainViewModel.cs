@@ -510,6 +510,7 @@ public sealed class MainViewModel : ObservableObject
 
         if (result is null)
         {
+            WriteLogFile();
             foreach (ArchiveItemViewModel item in Archives)
             {
                 item.MarkStopped();
@@ -546,6 +547,7 @@ public sealed class MainViewModel : ObservableObject
         }
 
         UpdateFreeSpace();
+        WriteLogFile();
         if (CloseWhenStopped)
         {
             CloseRequested?.Invoke(this, EventArgs.Empty);
@@ -591,6 +593,18 @@ public sealed class MainViewModel : ObservableObject
             case InstallEventKind.ArchiveFailed:
                 item?.Fail();
                 break;
+        }
+    }
+
+    private void WriteLogFile()
+    {
+        // Keep the activity log on disk: the next run clears the window log, the file stays.
+        try
+        {
+            File.WriteAllText(Path.Combine(Path.GetTempPath(), "helix-last-run.log"), LogText);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
         }
     }
 

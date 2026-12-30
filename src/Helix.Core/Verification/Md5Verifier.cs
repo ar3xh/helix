@@ -6,18 +6,79 @@ namespace Helix.Core.Verification;
 /// <summary>Result of checking the files of one archive inside the target folder.</summary>
 public sealed record VerificationResult(int Ok, int Bad, IReadOnlyList<string> BadNames, IReadOnlyList<string> Missing);
 
+/// <summary>
+/// MD5 hashes from a fitgirl.md5 list. A file is matched to its list line by path, not by file
+/// name: a repack can have the same file name in different folders with different content.
+/// </summary>
+public sealed class Md5List
+{
+    private readonly (string Path, string Hash)[] _lines;
+
+    internal Md5List((string Path, string Hash)[] lines)
+    {
+        _lines = lines;
+    }
+
+    /// <summary>Number of hash lines in the list.</summary>
+    public int Count => _lines.Length;
+
+    /// <summary>
+    /// Returns the hashes of the list lines that match the given file path.
+    /// fitgirl.md5 writes paths from another root (for example "..\game\data\ttdb\ui\x.ttpf"),
+    /// so the file path "data/ttdb/ui/x.ttpf" matches that line. When several lines end with the
+    /// file path, the line with the shortest extra path wins: "..\game\data\ttdb\ui\x.ttpf" for
+    /// "data/ttdb/ui/x.ttpf", not "..\game\pack\core\data\ttdb\ui\x.ttpf". Lines that share the
+    /// best match (for example two roots with the same length) all count.
+    /// </summary>
+    public List<string> Match(string relativePath)
+    {
+        string path = Md5Verifier.NormalizePath(relativePath);
+        var hashes = new List<string>();
+        int bestExtra = int.MaxValue;
+        foreach ((string linePath, string hash) in _lines)
+        {
+            int extra;
+            if (linePath.Equals(path, StringComparison.Ordinal))
+            {
+                extra = 0;
+            }
+            else if (linePath.EndsWith("/" + path, StringComparison.Ordinal))
+            {
+                extra = linePath.Length - path.Length;
+            }
+            else
+            {
+                continue;
+            }
+
+            if (extra < bestExtra)
+            {
+                bestExtra = extra;
+                hashes.Clear();
+            }
+
+            if (extra == bestExtra)
+            {
+                hashes.Add(hash);
+            }
+        }
+
+        return hashes;
+    }
+}
+
 /// <summary>Checks unpacked files against their size in the archive and against a fitgirl.md5 list.</summary>
 public static class Md5Verifier
 {
-    /// <summary>Finds a fitgirl.md5 file and returns a table of lower-case file name to MD5 hex text.</summary>
-    public static Dictionary<string, string> LoadList(string md5FilePath)
+    /// <summary>Reads a fitgirl.md5 file. Returns an empty list when the file does not exist.</summary>
+    public static Md5List LoadList(string md5FilePath)
     {
-        var table = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (!File.Exists(md5FilePath))
         {
-            return table;
+            return new Md5List(Array.Empty<(string, string)>());
         }
 
+        var lines = new List<(string Path, string Hash)>();
         foreach (string rawLine in File.ReadLines(md5FilePath))
         {
             string line = rawLine.Trim();
@@ -28,18 +89,18 @@ public static class Md5Verifier
             }
 
             string digest = line[..separator].Trim();
-            string name = LeafName(line[(separator + 2)..]);
-            table[name] = digest.ToLowerInvariant();
+            string path = line[(separator + 2)..];
+            lines.Add((NormalizePath(path), digest.ToLowerInvariant()));
         }
 
-        return table;
+        return new Md5List(lines.ToArray());
     }
 
     /// <summary>Checks every file entry of the archive: it must exist, have the right size, and match its MD5 when listed.</summary>
     public static VerificationResult Verify(
         string targetDirectory,
         IReadOnlyList<ArchiveEntry> entries,
-        IReadOnlyDictionary<string, string> md5Table,
+        Md5List md5List,
         CancellationToken cancellationToken = default)
     {
         int ok = 0;
@@ -63,7 +124,8 @@ public static class Md5Verifier
                 continue;
             }
 
-            if (md5Table.TryGetValue(LeafName(entry.RelativePath), out string? wanted))
+            List<string> wanted = md5List.Match(entry.RelativePath);
+            if (wanted.Count > 0)
             {
                 string actual;
                 using (FileStream stream = File.OpenRead(fullPath))
@@ -71,7 +133,7 @@ public static class Md5Verifier
                     actual = Convert.ToHexString(MD5.HashData(stream)).ToLowerInvariant();
                 }
 
-                if (actual == wanted)
+                if (wanted.Contains(actual))
                 {
                     ok++;
                 }
@@ -125,10 +187,6 @@ public static class Md5Verifier
         return full.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? full : null;
     }
 
-    private static string LeafName(string path)
-    {
-        string normalized = path.Replace('\\', '/');
-        int slash = normalized.LastIndexOf('/');
-        return (slash >= 0 ? normalized[(slash + 1)..] : normalized).ToLowerInvariant();
-    }
+    /// <summary>Lower-case path with forward slashes, for comparisons.</summary>
+    internal static string NormalizePath(string path) => path.Trim().Replace('\\', '/').ToLowerInvariant();
 }

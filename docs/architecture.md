@@ -115,7 +115,9 @@ The reader holds no state and does not unpack data blocks.
 `Md5Verifier` checks each file of the finished archive, in order:
 
 1. the file exists inside the target folder and has the size from the archive index;
-2. when `fitgirl.md5` has an entry for the file name, the MD5 must match.
+2. when `fitgirl.md5` has an entry for the file path, the MD5 must match. The list uses paths
+   from another root (for example `..\game\data\ttdb\ui\x.ttpf`), so the file path is matched
+   as the end of the list path. The same file name in different folders keeps its own hash.
 
 Paths from the archive are resolved with `ResolveInside`, which rejects anything that would leave
 the target folder. Only files that pass are followed by the deletion of the archive.

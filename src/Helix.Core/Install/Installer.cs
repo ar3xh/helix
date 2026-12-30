@@ -181,7 +181,7 @@ public sealed class Installer
 
             // An archive that holds codec helper programs missing from the tools folder goes first.
             string? arcIniPath = hasArcIni ? Path.Combine(toolsDir, "arc.ini") : null;
-            ExtractionPlan plan = ArchiveOrder.Plan(archives, toolsDir, arcIniPath);
+            ExtractionPlan plan = ArchiveOrder.Plan(archives, toolsDir, arcIniPath, _targetDirectory);
             if (plan.MissingHelpers.Count > 0)
             {
                 throw new InstallException(
@@ -198,10 +198,18 @@ public sealed class Installer
                 _log($"Extraction order: {plannedNames} (archives with codec helper tools go first).");
             }
 
+            // A helper archive may be deleted already (an earlier run unpacked it). Its helper
+            // files are then in the game folder: copy them into the tools folder before unpacking.
+            int earlierHelpers = CopyHelpersFoundInTarget(plan.NeededHelpers, _targetDirectory, toolsDir);
+            if (earlierHelpers > 0)
+            {
+                _log($"  Copied {earlierHelpers} codec helper file(s) from the game folder into the tools folder (left from an earlier run).");
+            }
+
             double baseWeight = 0;
-            Dictionary<string, string> md5Table = _options.Verify
+            Md5List md5Table = _options.Verify
                 ? Md5Verifier.LoadList(Path.Combine(_targetDirectory, "_Redist", "fitgirl.md5"))
-                : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                : Md5Verifier.LoadList(Path.Combine(workDirectory, "no-md5-list"));
             var verified = new Dictionary<string, int>();
             int totalEntries = 0;
 
@@ -506,26 +514,58 @@ public sealed class Installer
 
     private static int CopyHelpersFoundInTarget(IReadOnlyList<string> helpers, string targetDirectory, string toolsDirectory)
     {
-        // Fallback for an archive whose index is unreadable: its helper files were not planned,
-        // but when they are in the target folder now, copy them into the tools folder too.
+        // Helpers that are already in the game folder: left by an earlier run (its helper archive
+        // is deleted by now), or unpacked from an archive whose index is unreadable. Copy each
+        // helper program and the files in its folder into the tools folder.
         int copied = 0;
-        foreach (string program in helpers)
+        var done = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void Copy(string relative)
         {
-            string destination = Path.Combine(toolsDirectory, program.Replace('/', Path.DirectorySeparatorChar));
-            if (File.Exists(destination))
+            if (!done.Add(relative))
             {
-                continue;
+                return;
             }
 
-            string source = Path.Combine(targetDirectory, program.Replace('/', Path.DirectorySeparatorChar));
+            string source = Path.Combine(targetDirectory, relative.Replace('/', Path.DirectorySeparatorChar));
             if (!File.Exists(source))
             {
-                continue;
+                return;
             }
 
+            string destination = Path.Combine(toolsDirectory, relative.Replace('/', Path.DirectorySeparatorChar));
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             File.Copy(source, destination, overwrite: true);
             copied++;
+        }
+
+        foreach (string program in helpers)
+        {
+            string toolsProgram = Path.Combine(toolsDirectory, program.Replace('/', Path.DirectorySeparatorChar));
+            if (File.Exists(toolsProgram))
+            {
+                continue;
+            }
+
+            string sourceProgram = Path.Combine(targetDirectory, program.Replace('/', Path.DirectorySeparatorChar));
+            if (!File.Exists(sourceProgram))
+            {
+                continue;
+            }
+
+            Copy(program);
+            int slash = program.LastIndexOf('/');
+            if (slash < 0)
+            {
+                continue;
+            }
+
+            string folder = program[..(slash + 1)];
+            string sourceFolder = Path.Combine(targetDirectory, folder.Replace('/', Path.DirectorySeparatorChar));
+            foreach (string file in Directory.EnumerateFiles(sourceFolder, "*", SearchOption.AllDirectories))
+            {
+                Copy(folder + Path.GetRelativePath(sourceFolder, file).Replace('\\', '/'));
+            }
         }
 
         return copied;

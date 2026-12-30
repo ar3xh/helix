@@ -28,25 +28,44 @@ public class Md5VerifierTests : IDisposable
     }
 
     [Fact]
-    public void LoadList_ReadsHashesAndUsesTheFileName()
+    public void LoadList_MatchesHashesByPathNotByFileName()
     {
-        string listPath = Path.Combine(_tempDirectory, "fitgirl.md5");
-        File.WriteAllText(listPath,
+        string listPath = WriteList(
             "d41d8cd98f00b204e9800998ecf8427e *empty.txt\r\n" +
             "5D41402ABC4B2A76B9719D911017C592 *some\\folder\\hello.txt\r\n" +
             "not a hash line\r\n");
 
-        Dictionary<string, string> table = Md5Verifier.LoadList(listPath);
+        Md5List list = Md5Verifier.LoadList(listPath);
 
-        Assert.Equal("d41d8cd98f00b204e9800998ecf8427e", table["empty.txt"]);
-        Assert.Equal("5d41402abc4b2a76b9719d911017c592", table["hello.txt"]);
-        Assert.Equal(2, table.Count);
+        Assert.Equal(2, list.Count);
+        Assert.Equal(new[] { "d41d8cd98f00b204e9800998ecf8427e" }, list.Match("empty.txt"));
+        Assert.Equal(new[] { "5d41402abc4b2a76b9719d911017c592" }, list.Match("some/folder/hello.txt"));
+        Assert.Empty(list.Match("other/hello.txt"));
+        Assert.Empty(list.Match("missing.txt"));
     }
 
     [Fact]
-    public void LoadList_MissingFileGivesAnEmptyTable()
+    public void LoadList_GivesEachFolderItsOwnHashForTheSameFileName()
     {
-        Assert.Empty(Md5Verifier.LoadList(Path.Combine(_tempDirectory, "missing.md5")));
+        // Like Grand Theft Auto VI: three "ttdb_ui.ttpf" files in different folders with different hashes.
+        string listPath = WriteList(
+            "11111111111111111111111111111111 *..\\game\\data\\ttdb\\ui\\ttdb_ui.ttpf\r\n" +
+            "22222222222222222222222222222222 *..\\game\\pack\\core\\data\\ttdb\\ui\\ttdb_ui.ttpf\r\n" +
+            "33333333333333333333333333333333 *..\\game\\pack\\other\\data\\ttdb\\ui\\ttdb_ui.ttpf\r\n");
+
+        Md5List list = Md5Verifier.LoadList(listPath);
+
+        Assert.Equal(new[] { "11111111111111111111111111111111" }, list.Match("data/ttdb/ui/ttdb_ui.ttpf"));
+        Assert.Equal(new[] { "22222222222222222222222222222222" }, list.Match("pack/core/data/ttdb/ui/ttdb_ui.ttpf"));
+        Assert.Equal(new[] { "33333333333333333333333333333333" }, list.Match("pack/other/data/ttdb/ui/ttdb_ui.ttpf"));
+        // A path that fits more than one line takes the line with the shortest extra path.
+        Assert.Equal(new[] { "11111111111111111111111111111111" }, list.Match("ttdb_ui.ttpf"));
+    }
+
+    [Fact]
+    public void LoadList_MissingFileGivesAnEmptyList()
+    {
+        Assert.Equal(0, Md5Verifier.LoadList(Path.Combine(_tempDirectory, "missing.md5")).Count);
     }
 
     [Fact]
@@ -57,12 +76,9 @@ public class Md5VerifierTests : IDisposable
         byte[] payload = Encoding.UTF8.GetBytes("hello helix");
         File.WriteAllBytes(Path.Combine(_tempDirectory, "data", "hello.txt"), payload);
         string helloHash = Convert.ToHexString(MD5.HashData(payload)).ToLowerInvariant();
-
-        var table = new Dictionary<string, string>
-        {
-            ["empty.txt"] = "d41d8cd98f00b204e9800998ecf8427e",
-            ["hello.txt"] = helloHash,
-        };
+        Md5List list = Md5Verifier.LoadList(WriteList(
+            "d41d8cd98f00b204e9800998ecf8427e *..\\game\\empty.txt\r\n" +
+            helloHash + " *..\\game\\data\\hello.txt\r\n"));
         var entries = new[]
         {
             new ArchiveEntry("data", 0, true),
@@ -70,7 +86,7 @@ public class Md5VerifierTests : IDisposable
             new ArchiveEntry("data/hello.txt", payload.Length, false),
         };
 
-        VerificationResult result = Md5Verifier.Verify(_tempDirectory, entries, table);
+        VerificationResult result = Md5Verifier.Verify(_tempDirectory, entries, list);
 
         Assert.Equal(2, result.Ok);
         Assert.Equal(0, result.Bad);
@@ -79,15 +95,37 @@ public class Md5VerifierTests : IDisposable
     }
 
     [Fact]
+    public void Verify_AcceptsTheHashOfTheRightFolderAndRejectsAChangedFile()
+    {
+        Directory.CreateDirectory(Path.Combine(_tempDirectory, "pack", "story"));
+        byte[] story = Encoding.UTF8.GetBytes("story content");
+        File.WriteAllBytes(Path.Combine(_tempDirectory, "pack", "story", "data.bin"), story);
+        byte[] other = Encoding.UTF8.GetBytes("other folder content");
+        File.WriteAllBytes(Path.Combine(_tempDirectory, "data.bin"), other);
+        Md5List list = Md5Verifier.LoadList(WriteList(
+            Convert.ToHexString(MD5.HashData(story)).ToLowerInvariant() + " *..\\game\\pack\\story\\data.bin\r\n" +
+            Convert.ToHexString(MD5.HashData(Encoding.UTF8.GetBytes("original"))).ToLowerInvariant() + " *..\\game\\data.bin\r\n"));
+        var entries = new[]
+        {
+            new ArchiveEntry("pack/story/data.bin", story.Length, false),
+            new ArchiveEntry("data.bin", other.Length, false),
+        };
+
+        VerificationResult result = Md5Verifier.Verify(_tempDirectory, entries, list);
+
+        Assert.Equal(1, result.Ok);
+        Assert.Equal(1, result.Bad);
+        Assert.Equal(new[] { "data.bin" }, result.BadNames);
+    }
+
+    [Fact]
     public void Verify_FindsBadHashMissingFileAndWrongSize()
     {
         File.WriteAllText(Path.Combine(_tempDirectory, "bad.txt"), "changed");
         File.WriteAllText(Path.Combine(_tempDirectory, "size.txt"), "short");
-        var table = new Dictionary<string, string>
-        {
-            ["bad.txt"] = "5d41402abc4b2a76b9719d911017c592",
-            ["size.txt"] = "0123456789abcdef0123456789abcdef",
-        };
+        Md5List list = Md5Verifier.LoadList(WriteList(
+            "5d41402abc4b2a76b9719d911017c592 *bad.txt\r\n" +
+            "0123456789abcdef0123456789abcdef *size.txt\r\n"));
         var entries = new[]
         {
             new ArchiveEntry("bad.txt", 7, false),
@@ -95,7 +133,7 @@ public class Md5VerifierTests : IDisposable
             new ArchiveEntry("gone.txt", 1, false),
         };
 
-        VerificationResult result = Md5Verifier.Verify(_tempDirectory, entries, table);
+        VerificationResult result = Md5Verifier.Verify(_tempDirectory, entries, list);
 
         Assert.Equal(0, result.Ok);
         Assert.Equal(1, result.Bad);
@@ -126,5 +164,12 @@ public class Md5VerifierTests : IDisposable
         Assert.Null(Md5Verifier.ResolveInside(_tempDirectory, "../outside.txt"));
         Assert.Null(Md5Verifier.ResolveInside(_tempDirectory, @"C:\Windows\win.ini"));
         Assert.NotNull(Md5Verifier.ResolveInside(_tempDirectory, "sub/file.bin"));
+    }
+
+    private string WriteList(string text)
+    {
+        string path = Path.Combine(_tempDirectory, "fitgirl.md5");
+        File.WriteAllText(path, text);
+        return path;
     }
 }

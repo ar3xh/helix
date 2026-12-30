@@ -6,12 +6,22 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- The window saves the activity log of the last run to `%TEMP%\helix-last-run.log`; a new run
+  clears the window log, the file stays for diagnosis.
+
 ### Changed
 
 - Renamed the project to Helix: window title, executables (`Helix.exe`, `Helix.Cli.exe`), projects,
   namespaces, temp folder names and documentation.
 
 ### Fixed
+
+- Match `fitgirl.md5` hashes by file path instead of file name. A repack can have the same file
+  name in different folders with different content (Grand Theft Auto VI has three
+  `ttdb_ui.ttpf` files). The old check compared all of them with one hash, marked correct files
+  as bad and stopped the install at `fg-02.bin` without deleting it.
 
 - Find the helper programs of external codecs (`rpf.exe`, `ttpf.exe`, `awc.exe`, `xt3a\xtool.exe`
   and other `unpackcmd` programs in `arc.ini`) when they are not in the setup's tools folder. Some
@@ -21,6 +31,10 @@ this project uses [Semantic Versioning](https://semver.org/).
   with a clear "Missing codec helper program" message when no archive holds a needed helper.
   Before this fix extraction stopped at the first block with
   `error -11 ERROR: archive data corrupted (decompression fails)`.
+- Retry after a failed run when the archive that held the codec helpers is already deleted. The
+  helper files stay in the game folder from the earlier run; Helix now copies them (and the files
+  in their folder) back into the tools folder instead of stopping with
+  "Missing codec helper program(s)".
 
 ## [1.0.0] - 2026-12-29
 

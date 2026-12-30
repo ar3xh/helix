@@ -148,6 +148,29 @@ public class ArchiveOrderTests : IDisposable
     }
 
     [Fact]
+    public void Plan_UsesHelpersLeftInTheTargetFolder()
+    {
+        // After a failed run the helper archive may be deleted already, but its files are in the game folder.
+        string tools = NewFolder("tools");
+        string target = NewFolder("game");
+        File.WriteAllText(Path.Combine(target, "rpf.exe"), "x");
+        Directory.CreateDirectory(Path.Combine(target, "xt3a"));
+        File.WriteAllText(Path.Combine(target, "xt3a", "xtool.exe"), "x");
+        File.WriteAllText(Path.Combine(target, "xt3a", "readme.txt"), "x");
+        string arcIni = Path.Combine(NewFolder("setup"), "arc.ini");
+        File.WriteAllText(arcIni, ArcIniText);
+
+        ArchiveInfo gameArchive = Archive("fg-02.bin", "gta6rpf+xt3azp+srep:m3yf+magic2", ("data/a.dat", false));
+
+        ExtractionPlan plan = ArchiveOrder.Plan(new[] { gameArchive }, tools, arcIni, target);
+
+        Assert.Empty(plan.MissingHelpers);
+        Assert.Equal(new[] { "rpf.exe", "xt3a/xtool.exe" }, plan.NeededHelpers);
+        Assert.Equal(new[] { "fg-02.bin" }, plan.Archives.Select(p => p.Archive.Name));
+        Assert.Empty(plan.Archives[0].HelperFiles);
+    }
+
+    [Fact]
     public void Plan_WorksWithoutAnArcIni()
     {
         ArchiveInfo a = Archive("01.bin", "lzma", ("a.bin", false));

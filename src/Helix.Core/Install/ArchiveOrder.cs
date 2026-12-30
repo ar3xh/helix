@@ -50,10 +50,12 @@ public static class ArchiveOrder
     /// <param name="archives">Archives in natural order (01.bin, 02.bin, ...).</param>
     /// <param name="toolsDirectory">Folder with arc.ini and the codec helpers (tmp folder read from setup.exe).</param>
     /// <param name="arcIniPath">Path of the extracted arc.ini, or null when the setup has none.</param>
+    /// <param name="targetDirectory">Install folder. Helpers left there by an earlier run count as found.</param>
     public static ExtractionPlan Plan(
         IReadOnlyList<ArchiveInfo> archives,
         string toolsDirectory,
-        string? arcIniPath)
+        string? arcIniPath,
+        string? targetDirectory = null)
     {
         IReadOnlyDictionary<string, string> unpackers = ArcIni.ReadUnpackers(arcIniPath);
         int count = archives.Count;
@@ -129,13 +131,15 @@ public static class ArchiveOrder
                 }
 
                 (int Archive, string Source, bool Suffix) provider = FindProvider(program);
-                if (provider.Archive < 0)
-                {
-                    missingHelpers.Add(program);
-                }
-                else
+                if (provider.Archive >= 0)
                 {
                     providers[program] = provider;
+                }
+                else if (!ExistsInTarget(targetDirectory, program))
+                {
+                    // A helper that an earlier run already unpacked into the game folder (for
+                    // example from a helper archive that is now deleted) is still usable.
+                    missingHelpers.Add(program);
                 }
             }
         }
@@ -223,6 +227,10 @@ public static class ArchiveOrder
 
         return new ExtractionPlan(planned, allNeeded.ToList(), missingHelpers.ToList());
     }
+
+    private static bool ExistsInTarget(string? targetDirectory, string program) =>
+        targetDirectory is not null
+        && File.Exists(Path.Combine(targetDirectory, program.Replace('/', Path.DirectorySeparatorChar)));
 
     private static string FolderOf(string path)
     {
