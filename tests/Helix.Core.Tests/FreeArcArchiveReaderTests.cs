@@ -47,6 +47,7 @@ public class FreeArcArchiveReaderTests : IDisposable
             index.Files.Select(f => f.RelativePath));
         Assert.All(index.Files, f => Assert.False(f.IsDirectory));
         Assert.Equal(new long[] { 1000, 2500, 42 }, index.Files.Select(f => f.Size));
+        Assert.Equal(new[] { "storing" }, index.BlockMethods);
     }
 
     [Fact]

@@ -45,6 +45,15 @@ This usually means the codec could not get enough memory.
 
 The failed archive is kept. Run the install again to retry.
 
+If the error comes right at the start of the first archive, also check the codec helper programs:
+some repacks (for example Grand Theft Auto VI) keep `rpf.exe`, `ttpf.exe`, `awc.exe` or
+`xt3a\xtool.exe` from `arc.ini` inside the last `.bin` archive instead of the setup's `tmp` folder.
+Helix reads `arc.ini`, unpacks the archive that holds a missing helper first and copies the helper
+and the files in its folder into the tools folder before it starts the other archives.
+When no archive holds a needed helper, Helix stops before unpacking and names the missing program
+("Missing codec helper program(s): ..."). Check that all `.bin` files of the repack are present and
+that `setup.exe` and the `.bin` files belong to the same release.
+
 ## "check failed for <archive>: N missing, M bad"
 
 A file of that archive is missing, has the wrong size, or its MD5 does not match

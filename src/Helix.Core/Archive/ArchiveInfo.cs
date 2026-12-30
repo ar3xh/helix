@@ -13,5 +13,8 @@ public sealed class ArchiveInfo
 
     public long? TotalBytes { get; init; }
 
+    /// <summary>Compression method chains of the data blocks (from the directory block).</summary>
+    public IReadOnlyList<string>? BlockMethods { get; init; }
+
     public bool IndexReadable => Entries is not null;
 }

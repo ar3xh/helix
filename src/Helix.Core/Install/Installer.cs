@@ -78,6 +78,7 @@ public sealed class Installer
                     SizeBytes = size,
                     Entries = index.Files,
                     TotalBytes = index.TotalBytes,
+                    BlockMethods = index.BlockMethods,
                 });
             }
             catch (Exception e) when (e is not OperationCanceledException)
@@ -178,6 +179,25 @@ public sealed class Installer
                 _log("  note: setup.exe has no CLS.ini; codec memory limits are unchanged.");
             }
 
+            // An archive that holds codec helper programs missing from the tools folder goes first.
+            string? arcIniPath = hasArcIni ? Path.Combine(toolsDir, "arc.ini") : null;
+            ExtractionPlan plan = ArchiveOrder.Plan(archives, toolsDir, arcIniPath);
+            if (plan.MissingHelpers.Count > 0)
+            {
+                throw new InstallException(
+                    "Missing codec helper program(s): " + string.Join(", ", plan.MissingHelpers) + ". " +
+                    "This setup calls them, but they are not in the setup's tools folder and no readable archive contains them. " +
+                    "The setup files may be incomplete or damaged, or an archive with an unreadable index may hold them.");
+            }
+
+            IReadOnlyList<PlannedArchive> planned = plan.Archives;
+            string naturalNames = string.Join(", ", archives.Select(a => a.Name));
+            string plannedNames = string.Join(", ", planned.Select(p => p.Archive.Name));
+            if (!plannedNames.Equals(naturalNames, StringComparison.Ordinal))
+            {
+                _log($"Extraction order: {plannedNames} (archives with codec helper tools go first).");
+            }
+
             double baseWeight = 0;
             Dictionary<string, string> md5Table = _options.Verify
                 ? Md5Verifier.LoadList(Path.Combine(_targetDirectory, "_Redist", "fitgirl.md5"))
@@ -185,8 +205,9 @@ public sealed class Installer
             var verified = new Dictionary<string, int>();
             int totalEntries = 0;
 
-            foreach (ArchiveInfo archive in archives)
+            foreach (PlannedArchive step in planned)
             {
+                ArchiveInfo archive = step.Archive;
                 cancellationToken.ThrowIfCancellationRequested();
                 double weight = archive.TotalBytes is long totalForWeight && totalForWeight > 0
                     ? totalForWeight
@@ -255,6 +276,14 @@ public sealed class Installer
                 {
                     _log(string.Create(CultureInfo.InvariantCulture, $"  extracted in {stopwatch.Elapsed.TotalSeconds:0} s."));
                     Emit(new InstallEvent(InstallEventKind.ArchiveCompleted, archive.Name, 1, baseWeight / WeightTotal));
+                }
+
+                // Helper programs of external codecs must sit in the tools folder for the next archives.
+                int copiedHelpers = CopyHelperFiles(step.HelperFiles, _targetDirectory, toolsDir)
+                    + CopyHelpersFoundInTarget(plan.NeededHelpers, _targetDirectory, toolsDir);
+                if (copiedHelpers > 0)
+                {
+                    _log($"  Copied {copiedHelpers} codec helper file(s) into the tools folder.");
                 }
 
                 // The files are in place and checked: free this archive's space before the next one.
@@ -447,6 +476,53 @@ public sealed class Installer
         foreach (string source in Directory.EnumerateFiles(app, "*", SearchOption.AllDirectories))
         {
             string destination = Path.Combine(targetDirectory, Path.GetRelativePath(app, source));
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            File.Copy(source, destination, overwrite: true);
+            copied++;
+        }
+
+        return copied;
+    }
+
+    private static int CopyHelperFiles(IReadOnlyList<HelperFile> files, string sourceDirectory, string toolsDirectory)
+    {
+        int copied = 0;
+        foreach (HelperFile file in files)
+        {
+            string source = Path.Combine(sourceDirectory, file.Source.Replace('/', Path.DirectorySeparatorChar));
+            if (!File.Exists(source))
+            {
+                continue;
+            }
+
+            string destination = Path.Combine(toolsDirectory, file.Destination.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            File.Copy(source, destination, overwrite: true);
+            copied++;
+        }
+
+        return copied;
+    }
+
+    private static int CopyHelpersFoundInTarget(IReadOnlyList<string> helpers, string targetDirectory, string toolsDirectory)
+    {
+        // Fallback for an archive whose index is unreadable: its helper files were not planned,
+        // but when they are in the target folder now, copy them into the tools folder too.
+        int copied = 0;
+        foreach (string program in helpers)
+        {
+            string destination = Path.Combine(toolsDirectory, program.Replace('/', Path.DirectorySeparatorChar));
+            if (File.Exists(destination))
+            {
+                continue;
+            }
+
+            string source = Path.Combine(targetDirectory, program.Replace('/', Path.DirectorySeparatorChar));
+            if (!File.Exists(source))
+            {
+                continue;
+            }
+
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             File.Copy(source, destination, overwrite: true);
             copied++;

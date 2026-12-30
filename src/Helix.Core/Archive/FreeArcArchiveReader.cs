@@ -134,6 +134,7 @@ public static class FreeArcArchiveReader
         }
 
         var entries = new List<ArchiveEntry>();
+        var blockMethods = new List<string>();
         foreach (Control control in controls)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -149,7 +150,7 @@ public static class FreeArcArchiveReader
 
             byte[] raw = ReadBlock(stream, control.Position, control.CompressedSize);
             byte[] directory = DecodeBlock(control.Method, raw, control.OriginalSize, cancellationToken);
-            ReadDirectoryBlock(directory, entries);
+            ReadDirectoryBlock(directory, entries, blockMethods);
         }
 
         var files = entries.Where(e => !e.IsDirectory).ToList();
@@ -159,10 +160,10 @@ public static class FreeArcArchiveReader
             total = checked(total + file.Size);
         }
 
-        return new ArchiveIndex(files, total);
+        return new ArchiveIndex(files, total, blockMethods);
     }
 
-    private static void ReadDirectoryBlock(byte[] directory, List<ArchiveEntry> entries)
+    private static void ReadDirectoryBlock(byte[] directory, List<ArchiveEntry> entries, List<string> blockMethods)
     {
         int pos = 0;
         long blockCount = ReadVarInt(directory, ref pos);
@@ -179,7 +180,7 @@ public static class FreeArcArchiveReader
 
         for (int i = 0; i < blockCount; i++)
         {
-            ReadCString(directory, ref pos); // compression method of each data block
+            blockMethods.Add(ReadCString(directory, ref pos)); // compression method chain of each data block
         }
 
         for (int i = 0; i < blockCount; i++)

@@ -11,6 +11,17 @@ this project uses [Semantic Versioning](https://semver.org/).
 - Renamed the project to Helix: window title, executables (`Helix.exe`, `Helix.Cli.exe`), projects,
   namespaces, temp folder names and documentation.
 
+### Fixed
+
+- Find the helper programs of external codecs (`rpf.exe`, `ttpf.exe`, `awc.exe`, `xt3a\xtool.exe`
+  and other `unpackcmd` programs in `arc.ini`) when they are not in the setup's tools folder. Some
+  repacks (for example Grand Theft Auto VI) keep them inside one of the `.bin` archives. Helix now
+  finds the helper in any archive (exact path or below a subfolder), unpacks that archive first,
+  copies the helper and the files in its folder into the tools folder, and stops before unpacking
+  with a clear "Missing codec helper program" message when no archive holds a needed helper.
+  Before this fix extraction stopped at the first block with
+  `error -11 ERROR: archive data corrupted (decompression fails)`.
+
 ## [1.0.0] - 2026-12-29
 
 ### Added

@@ -30,7 +30,14 @@ Helix.Cli (console)   ──┘                         ──> innoextract.exe 
    target folder (for example `_Redist`).
 5. **Temp and codec settings** — create `<target>\.helix-tmp`; tune `CLS.ini`
    (see below).
-6. **For each archive** (first to last):
+6. **For each archive** (`ArchiveOrder` order):
+   - some repacks keep the helper programs of external codecs (`rpf.exe`, `xt3a\xtool.exe`, ...
+     named in `arc.ini`) inside one of the `.bin` archives instead of the setup's tools folder.
+     `ArchiveOrder` reads the block methods of every archive, lists the helpers the tools folder
+     lacks, finds the archive that holds each helper (exact path or below a subfolder), and moves
+     that archive to the front. After it passes the check, the helper and the files in its folder
+     are copied into the tools folder. A helper that no archive holds stops the install before
+     unpacking starts, with a "Missing codec helper program" message;
    - run `unarc-host-x86.exe <tools> x <archive> -o+ -cfg<tools>\arc.ini -dp<target> -w<worktmp>`
      with the working folder set to `<tools>`;
    - read the host's stdout lines to show progress; stop the process tree on cancel or when no
