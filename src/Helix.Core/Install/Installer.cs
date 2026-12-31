@@ -198,6 +198,25 @@ public sealed class Installer
                 _log($"Extraction order: {plannedNames} (archives with codec helper tools go first).");
             }
 
+            if (plan.NeededHelpers.Count > 0)
+            {
+                var helperParts = new List<string>();
+                foreach (string helper in plan.NeededHelpers)
+                {
+                    string? holder = plan.Archives
+                        .FirstOrDefault(p => p.HelperFiles.Any(f => f.Destination.Equals(helper, StringComparison.OrdinalIgnoreCase)))
+                        ?.Archive.Name;
+                    if (holder is null && File.Exists(Path.Combine(_targetDirectory, helper.Replace('/', Path.DirectorySeparatorChar))))
+                    {
+                        holder = "game folder";
+                    }
+
+                    helperParts.Add(holder is null ? helper : $"{helper} ({holder})");
+                }
+
+                _log("Codec helpers: " + string.Join(", ", helperParts) + ".");
+            }
+
             // A helper archive may be deleted already (an earlier run unpacked it). Its helper
             // files are then in the game folder: copy them into the tools folder before unpacking.
             int earlierHelpers = CopyHelpersFoundInTarget(plan.NeededHelpers, _targetDirectory, toolsDir);
@@ -207,9 +226,7 @@ public sealed class Installer
             }
 
             double baseWeight = 0;
-            Md5List md5Table = _options.Verify
-                ? Md5Verifier.LoadList(Path.Combine(_targetDirectory, "_Redist", "fitgirl.md5"))
-                : Md5Verifier.LoadList(Path.Combine(workDirectory, "no-md5-list"));
+            Md5List md5Table = LoadMd5List(_options.Verify);
             var verified = new Dictionary<string, int>();
             int totalEntries = 0;
 
@@ -220,6 +237,44 @@ public sealed class Installer
                 double weight = archive.TotalBytes is long totalForWeight && totalForWeight > 0
                     ? totalForWeight
                     : WeightTotal - baseWeight;
+
+                // A retry must not redo finished work: when every file of this archive is already
+                // in the game folder and passes the size/MD5 check, skip the extraction.
+                if (archive.Entries is not null)
+                {
+                    VerificationResult precheck = await Task.Run(
+                        () => CheckArchiveFiles(_targetDirectory, archive, md5Table, _options.Verify, cancellationToken),
+                        cancellationToken).ConfigureAwait(false);
+                    if (precheck.Missing.Count == 0 && precheck.Bad == 0)
+                    {
+                        baseWeight += weight;
+                        string md5Skipped = md5Table.Count > 0 && _options.Verify && precheck.Ok > 0
+                            ? $" ({precheck.Ok} MD5 checked)"
+                            : "";
+                        _log(string.Create(CultureInfo.InvariantCulture, $"  {archive.Entries.Count} file(s) already in place{md5Skipped}; skipping extraction of {archive.Name}."));
+                        Report(Math.Min(1.0, baseWeight / WeightTotal), $"{archive.Name} already in place");
+                        Emit(new InstallEvent(InstallEventKind.ArchiveSkipped, archive.Name, 1, baseWeight / WeightTotal, "Already in place", 0, archive.Entries.Count));
+                        totalEntries += archive.Entries.Count;
+                        verified[archive.Name] = precheck.Ok;
+
+                        // Helper programs of a skipped archive are already in the game folder too.
+                        int skippedHelpers = CopyHelperFiles(step.HelperFiles, _targetDirectory, toolsDir)
+                            + CopyHelpersFoundInTarget(plan.NeededHelpers, _targetDirectory, toolsDir);
+                        if (skippedHelpers > 0)
+                        {
+                            _log($"  Copied {skippedHelpers} codec helper file(s) into the tools folder.");
+                        }
+
+                        long freedSkip = DeleteFile(archive.FullPath);
+                        installedBytes += archive.TotalBytes ?? 0;
+                        freedBytes += freedSkip;
+                        filesInstalled += archive.Entries.Count;
+                        _log($"  Deleted {archive.Name} (freed {HumanSize.Format(freedSkip)}).");
+                        Emit(new InstallEvent(InstallEventKind.ArchiveDeleted, archive.Name, 1, Math.Min(1.0, baseWeight / WeightTotal), null, freedSkip));
+                        continue;
+                    }
+                }
+
                 _log($"Extracting {archive.Name} ({HumanSize.Format(archive.SizeBytes)}) ...");
                 Emit(new InstallEvent(InstallEventKind.ArchiveStarted, archive.Name, 0, baseWeight / WeightTotal));
                 var stopwatch = Stopwatch.StartNew();
@@ -257,9 +312,9 @@ public sealed class Installer
                 // Check the files of this archive before its .bin is removed.
                 if (archive.Entries is not null)
                 {
-                    VerificationResult check = _options.Verify
-                        ? await Task.Run(() => Md5Verifier.Verify(_targetDirectory, archive.Entries, md5Table, cancellationToken), cancellationToken).ConfigureAwait(false)
-                        : new VerificationResult(0, 0, Array.Empty<string>(), Md5Verifier.FindMissingOrWrongSize(_targetDirectory, archive.Entries, cancellationToken));
+                    VerificationResult check = await Task.Run(
+                        () => CheckArchiveFiles(_targetDirectory, archive, md5Table, _options.Verify, cancellationToken),
+                        cancellationToken).ConfigureAwait(false);
 
                     if (check.Missing.Count > 0 || check.Bad > 0)
                     {
@@ -469,6 +524,44 @@ public sealed class Installer
         }
 
         return (toolsDir, hasArcIni);
+    }
+
+    /// <summary>Checks the files of one archive in the target folder: sizes, and MD5 when enabled.</summary>
+    public static VerificationResult CheckArchiveFiles(
+        string targetDirectory,
+        ArchiveInfo archive,
+        Md5List md5Table,
+        bool verify,
+        CancellationToken cancellationToken = default)
+    {
+        IReadOnlyList<ArchiveEntry> entries = archive.Entries ?? Array.Empty<ArchiveEntry>();
+        return verify
+            ? Md5Verifier.Verify(targetDirectory, entries, md5Table, cancellationToken)
+            : new VerificationResult(0, 0, Array.Empty<string>(), Md5Verifier.FindMissingOrWrongSize(targetDirectory, entries, cancellationToken));
+    }
+
+    private Md5List LoadMd5List(bool verify)
+    {
+        if (!verify)
+        {
+            return Md5Verifier.LoadList(Path.Combine(_targetDirectory, "_Redist", "fitgirl.md5"));
+        }
+
+        // setup.exe copies _Redist into the game folder. Other repacks keep the list in the root.
+        foreach (string candidate in new[]
+        {
+            Path.Combine(_targetDirectory, "_Redist", "fitgirl.md5"),
+            Path.Combine(_targetDirectory, "fitgirl.md5"),
+            Path.Combine(_setupDirectory, "_Redist", "fitgirl.md5"),
+        })
+        {
+            if (File.Exists(candidate))
+            {
+                return Md5Verifier.LoadList(candidate);
+            }
+        }
+
+        return Md5Verifier.LoadList(Path.Combine(_targetDirectory, "_Redist", "fitgirl.md5"));
     }
 
     private static int CopyAppFiles(string setupRoot, string targetDirectory)

@@ -5,6 +5,7 @@ public enum InstallEventKind
     ArchiveStarted,
     ArchiveProgress,
     ArchiveCompleted,
+    ArchiveSkipped,
     ArchiveDeleted,
     ArchiveFailed,
     SetupDeleted,

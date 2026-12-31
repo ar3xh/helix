@@ -1,6 +1,8 @@
+using System.Security.Cryptography;
 using Helix.Core.Archive;
 using Helix.Core.Install;
 using Helix.Core.Tests.TestSupport;
+using Helix.Core.Verification;
 using Xunit;
 
 namespace Helix.Core.Tests;
@@ -135,6 +137,45 @@ public class InstallerTests : IDisposable
         Assert.True(File.Exists(Path.Combine(setup, "setup.exe")));
         Assert.False(Directory.Exists(Path.Combine(target, ".helix-tmp")));
         Assert.Contains(logs, l => l.Contains("Required tool not found"));
+    }
+
+    [Fact]
+    public void CheckArchiveFiles_PassesWhenEveryFileIsAlreadyInPlace()
+    {
+        string target = NewFolder("game");
+        string data = Path.Combine(target, "data");
+        Directory.CreateDirectory(data);
+        string file = Path.Combine(data, "a.bin");
+        File.WriteAllText(file, "hello");
+        string hash = Convert.ToHexString(MD5.HashData(File.ReadAllBytes(file))).ToLowerInvariant();
+        string md5File = Path.Combine(_root, "fitgirl.md5");
+        File.WriteAllText(md5File, hash + " *..\\game\\data\\a.bin");
+        Md5List list = Md5Verifier.LoadList(md5File);
+        ArchiveInfo archive = new()
+        {
+            Name = "01.bin",
+            FullPath = Path.Combine(_root, "01.bin"),
+            SizeBytes = 10,
+            TotalBytes = 5,
+            Entries = new List<ArchiveEntry> { new("data/a.bin", 5, false) },
+        };
+
+        VerificationResult complete = Installer.CheckArchiveFiles(target, archive, list, verify: true);
+
+        Assert.Empty(complete.Missing);
+        Assert.Equal(0, complete.Bad);
+        Assert.Equal(1, complete.Ok);
+
+        // Same size, different content: the MD5 check catches it and the archive is unpacked again.
+        File.WriteAllText(file, "HELLO");
+        VerificationResult bad = Installer.CheckArchiveFiles(target, archive, list, verify: true);
+        Assert.Empty(bad.Missing);
+        Assert.Equal(1, bad.Bad);
+
+        // A missing file also makes the archive incomplete.
+        File.Delete(file);
+        VerificationResult missing = Installer.CheckArchiveFiles(target, archive, list, verify: true);
+        Assert.Equal(new[] { "data/a.bin" }, missing.Missing);
     }
 
     private static byte[] SampleArchive() => ArCBuilder.BuildStoringArchive(new (string, long, bool)[]
