@@ -29,3 +29,44 @@ jobs:
 
       - name: Test
         run: dotnet test tests/Helix.Core.Tests/Helix.Core.Tests.csproj -c Release --no-build --logger "console;verbosity=normal"
+
+  installer:
+    runs-on: windows-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Publish window app
+        run: dotnet publish src/Helix.App/Helix.App.csproj -c Release -r win-x64 --self-contained true -p:Version=0.0.0 -o publish/gui
+
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      - name: Build setup installer
+        shell: pwsh
+        run: |
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DMyAppVersion=0.0.0-ci" installer\helix.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path "dist\Helix-Setup-0.0.0-ci.exe")) { throw "the setup exe was not created" }
+
+      - name: Install and uninstall the setup silently
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "helix-install"
+          $setup = Join-Path (Get-Location) "dist\Helix-Setup-0.0.0-ci.exe"
+          $install = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=$dir" -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "setup failed with exit code $($install.ExitCode)" }
+          if (-not (Test-Path (Join-Path $dir "Helix.exe"))) { throw "Helix.exe was not installed" }
+          if (-not (Test-Path (Join-Path $dir "bin\innoextract.exe"))) { throw "bundled tools were not installed" }
+          # A silent install starts Helix again (the updater uses this). Stop it before the uninstall.
+          Get-Process Helix -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$dir*" } | Stop-Process -Force
+          $uninstaller = Get-ChildItem $dir -Filter "unins*.exe" | Select-Object -First 1
+          if (-not $uninstaller) { throw "the uninstaller was not created" }
+          $uninstall = Start-Process -FilePath $uninstaller.FullName -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait -PassThru
+          if ($uninstall.ExitCode -ne 0) { throw "uninstall failed with exit code $($uninstall.ExitCode)" }
+          if (Test-Path (Join-Path $dir "Helix.exe")) { throw "Helix.exe is still there after uninstall" }

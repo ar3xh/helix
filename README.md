@@ -13,8 +13,13 @@ drive that could not hold the game and all setup files at the same time.
 
 - Windows setup: `Helix-Setup-<version>.exe` on the
   [latest release](https://github.com/ar3xh/helix/releases/latest).
+- Run the setup file and follow the wizard: choose the install folder, the Start menu folder
+  (or no Start menu entries) and the desktop shortcut. It installs Helix to
+  `C:\Program Files\Helix` and adds an uninstaller.
 - Download page for GitHub Pages: `site/index.html` (workflow `.github/workflows/pages.yml`).
-- The app checks for a newer release on start and shows a notice in the corner with a link.
+- Updates inside the app: Helix checks GitHub releases on start and shows a notice when a new
+  version is out. **Update now** downloads the new setup, checks its SHA-256 hash, starts the
+  setup and starts Helix again. The title bar also has a **Check for updates** button.
 
 ## Features
 
@@ -29,7 +34,8 @@ drive that could not hold the game and all setup files at the same time.
 - Lowers the codec memory limits in the setup's `CLS.ini` to fit this PC.
 - WPF window with a live install plan, per-archive state, overall progress and an activity log.
   It follows [docs/design.md](docs/design.md).
-- Tells you when a newer release is out (GitHub releases) and opens the download page.
+- Updates itself: **Check for updates** in the title bar, or the notice on start, with an
+  **Update now** button that downloads and installs the new setup.
 - Command line tool for scripts and automation.
 
 ## Supported setups
@@ -69,6 +75,7 @@ Helix.Cli.exe "D:\Games\Until Then" "C:\Games\Until Then"
 | Option | What it does |
 | --- | --- |
 | `--dry-run` | Show the install plan and exit (nothing is changed) |
+| `--check-updates` | Ask GitHub for a newer Helix release and exit |
 | `--keep-setup` | Keep `setup.exe` after the install |
 | `--no-verify` | Skip the MD5 check (sizes are still checked) |
 | `--no-elevate` | Do not ask for administrator rights |

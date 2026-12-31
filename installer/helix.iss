@@ -1,7 +1,15 @@
-; Inno Setup script for the Helix Windows installer.
-; Build from the repository root after publishing:
+; Inno Setup script for the Helix Windows setup.
+;
+; This .iss file is a build script, not the setup itself. ISCC compiles it into the setup
+; program that users download:
 ;   ISCC.exe /DMyAppVersion=1.1.0 installer\helix.iss
-; It reads the published window app from publish\gui and writes dist\Helix-Setup-<version>.exe.
+; Publish the window app to publish\gui first (see docs/building.md). The result is
+; dist\Helix-Setup-<version>.exe.
+;
+; The setup lets the user pick the install folder, the Start menu folder (or none) and a
+; desktop shortcut. The built-in Helix updater downloads the release asset
+; Helix-Setup-<version>.exe and runs it with /SILENT, so keep that asset name in the
+; release workflow. The [Run] entry starts Helix again after that silent update.
 
 #ifndef MyAppVersion
   #define MyAppVersion "1.1.0"
@@ -23,7 +31,10 @@ AppSupportURL={#MyAppURL}
 AppUpdatesURL={#MyAppURL}/releases
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
-DisableProgramGroupPage=yes
+AllowNoIcons=yes
+DisableProgramGroupPage=no
+DisableDirPage=no
+DisableWelcomePage=no
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=admin
@@ -41,7 +52,7 @@ SetupLogging=yes
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
-Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [Files]
 Source: "..\publish\gui\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -52,4 +63,5 @@ Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent
+; "postinstall" without "skipifsilent" starts Helix again after a silent in-app update.
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall

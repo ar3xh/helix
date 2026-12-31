@@ -69,7 +69,7 @@
       <p class="lead">Helix unpacks each <code>.bin</code> archive of a FitGirl-style setup, checks every file against the MD5 list, deletes that archive, then starts the next one. Peak disk use is the game plus one archive.</p>
 
       <div class="actions">
-        <a class="button" id="download" href="https://github.com/ar3xh/helix/releases/latest">Download for Windows</a>
+        <a class="button" id="download" href="https://github.com/ar3xh/helix/releases/latest">Download Helix setup for Windows</a>
         <a class="button secondary" href="https://github.com/ar3xh/helix/releases/latest">All releases and CLI</a>
       </div>
       <p class="meta" id="download-meta">Free, open source (MIT). Windows 10 or 11, 64-bit. No .NET install needed.</p>
@@ -97,14 +97,14 @@
           <p>Lowers the codec memory limits in the setup's <code>CLS.ini</code> so extraction does not run out of memory.</p>
         </div>
         <div class="card">
-          <h3>Tells you about updates</h3>
-          <p>The window checks GitHub releases and shows a notice in the corner when a new version is out.</p>
+          <h3>Updates inside the app</h3>
+          <p>Helix checks GitHub releases on start and has a <strong>Check for updates</strong> button. <strong>Update now</strong> downloads the new setup, installs it and starts Helix again.</p>
         </div>
       </div>
 
       <h2>How to use it</h2>
       <ol>
-        <li>Run the Helix setup and start Helix from the Start menu.</li>
+        <li>Run the Helix setup. Pick the install folder, the Start menu folder (or none) and the desktop shortcut, then start Helix.</li>
         <li>Pick the setup folder (with <code>setup.exe</code> and the <code>.bin</code> files) and the install folder.</li>
         <li>Check the install plan and the free-space line.</li>
         <li>Click <strong>Install and free space</strong> and accept the Windows prompt. The decoder tools need administrator rights.</li>
@@ -134,7 +134,7 @@
         const asset = (release.assets || []).find(a => /^Helix-Setup-.*\.exe$/i.test(a.name));
         if (asset) {
           button.href = asset.browser_download_url;
-          button.textContent = "Download Helix " + release.tag_name.replace(/^v/i, "");
+          button.textContent = "Download Helix setup " + release.tag_name.replace(/^v/i, "");
           meta.textContent = asset.name + " · " + Math.round(asset.size / 1048576) + " MB · Free, open source (MIT). Windows 10 or 11, 64-bit.";
         }
       } catch (e) {

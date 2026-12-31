@@ -10,6 +10,10 @@ permissions:
 jobs:
   release:
     runs-on: windows-latest
+    env:
+      # Optional code signing. Set both repository secrets to sign the programs and the setup.
+      SIGN_PFX_BASE64: ${{ secrets.SIGN_PFX_BASE64 }}
+      SIGN_PFX_PASSWORD: ${{ secrets.SIGN_PFX_PASSWORD }}
     steps:
       - name: Check out
         uses: actions/checkout@v4
@@ -21,7 +25,6 @@ jobs:
 
       - name: Test
         run: dotnet test tests/Helix.Core.Tests/Helix.Core.Tests.csproj -c Release
-
 
       - name: Read version from tag
         id: version
@@ -36,6 +39,11 @@ jobs:
       - name: Publish command line tool
         run: dotnet publish src/Helix.Cli/Helix.Cli.csproj -c Release -r win-x64 --self-contained true -p:Version=${{ steps.version.outputs.value }} -o publish/cli
 
+      - name: Sign programs
+        if: env.SIGN_PFX_BASE64 != ''
+        shell: pwsh
+        run: ./installer/sign.ps1 publish/gui/Helix.exe publish/cli/Helix.Cli.exe
+
       - name: Install Inno Setup
         run: choco install innosetup -y --no-progress
 
@@ -44,6 +52,11 @@ jobs:
         run: |
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DMyAppVersion=${{ steps.version.outputs.value }}" installer\helix.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Sign setup installer
+        if: env.SIGN_PFX_BASE64 != ''
+        shell: pwsh
+        run: ./installer/sign.ps1 "dist/Helix-Setup-${{ steps.version.outputs.value }}.exe"
 
       - name: Zip builds
         shell: pwsh

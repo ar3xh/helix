@@ -14,12 +14,23 @@ this project uses [Semantic Versioning](https://semver.org/).
   files of the archive in the game folder (size and MD5). When every file is in place, it
   skips the unpacking, deletes the archive and continues. A retry no longer redoes finished
   work.
-- Update notice. On start the window asks the GitHub API for the latest Helix release and
-  shows a notice in the bottom-right corner with a **Download** button when a newer version
-  exists. A network error is ignored.
+- Update notice and in-app update. On start the window asks the GitHub API for the latest Helix
+  release and shows a notice when a newer version exists. **Update now** downloads the release
+  setup (`Helix-Setup-<version>.exe`), checks its SHA-256 hash, starts the setup with
+  `/SILENT`, and Helix starts again when the update is done. The title bar has a
+  **Check for updates** button that reports "latest version" or a failed check. A network
+  error on start is ignored.
+- Crash report offer. After an unexpected error the window asks whether to open a GitHub issue
+  with the version and error text; the error is also saved to `%TEMP%\helix-error.log`.
+- `--check-updates` option for `Helix.Cli`.
 - Windows setup installer (`installer/helix.iss`, Inno Setup) built by the release workflow and
-  attached to each release as `Helix-Setup-<version>.exe`. A download page for GitHub Pages is
-  in `site/` with its own workflow.
+  attached to each release as `Helix-Setup-<version>.exe`. The wizard lets the user pick the
+  install folder, the Start menu folder (or none) and a desktop shortcut. A download page for
+  GitHub Pages is in `site/` with its own workflow.
+- Optional code signing in the release workflow with the repository secrets
+  `SIGN_PFX_BASE64` and `SIGN_PFX_PASSWORD` (`installer/sign.ps1`).
+- CI job that builds the setup installer, installs it silently, checks the files and runs the
+  uninstaller.
 - Codec helper line in the activity log: which helper program comes from which archive, or
   from the game folder.
 - Read the MD5 list from `<target>\_Redist\fitgirl.md5`, `<target>\fitgirl.md5` or the setup

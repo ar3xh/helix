@@ -92,16 +92,42 @@ License files for innoextract's bundled libraries (Boost, liblzma, libstdc++) ar
 
 ## Build the Windows setup installer
 
-The release workflow builds `Helix-Setup-<version>.exe` with
-[Inno Setup](https://jrsoftware.org/isinfo.php) 6. To build it locally:
+`installer/helix.iss` is an [Inno Setup](https://jrsoftware.org/isinfo.php) 6 script. It is not
+the setup itself: the Inno Setup compiler (`ISCC.exe`) builds the setup program
+`Helix-Setup-<version>.exe` from it. Install Inno Setup 6 first:
+
+```powershell
+winget install -e --id JRSoftware.InnoSetup
+```
+
+Then publish the window app and compile the script:
 
 ```powershell
 dotnet publish src/Helix.App/Helix.App.csproj -c Release -r win-x64 --self-contained true -o publish/gui
-& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DMyAppVersion=1.1.0" installer\helix.iss
+$iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+& $iscc "/DMyAppVersion=1.1.0" installer\helix.iss
 ```
 
-The result is `dist\Helix-Setup-1.1.0.exe`. The script installs into `Program Files\Helix`, adds
-Start menu and optional desktop shortcuts, and registers an uninstaller.
+The result is `dist\Helix-Setup-1.1.0.exe` (about 70 MB, self-contained). The wizard lets the
+user pick the install folder, the Start menu folder (or none) and a desktop shortcut. It
+installs into `Program Files\Helix` and registers an uninstaller.
+
+The release workflow attaches this file to every `v*` release. Keep the asset name
+`Helix-Setup-<version>.exe`: the in-app updater downloads it and runs it with `/SILENT`.
+
+## Code signing
+
+The release is unsigned by default, so Windows SmartScreen can show a warning. To sign the
+programs and the setup, add two repository secrets:
+
+| Secret | Value |
+| --- | --- |
+| `SIGN_PFX_BASE64` | Base64 text of a `.pfx` code signing certificate |
+| `SIGN_PFX_PASSWORD` | Password of that `.pfx` file |
+
+When both exist, the release workflow signs `Helix.exe`, `Helix.Cli.exe` and the setup with
+`signtool.exe` (SHA-256, DigiCert timestamp) using `installer/sign.ps1`. Without them the signing
+steps are skipped.
 
 ## Download page
 
@@ -113,5 +139,8 @@ Start menu and optional desktop shortcuts, and registers an uninstaller.
 ## CI
 
 `.github/workflows/ci.yml` runs on `windows-latest` for pushes and pull requests: restore, build in
-Release, run the tests. `.github/workflows/release.yml` runs on `v*` tags and attaches self-contained
-zips for the window and the CLI to a GitHub release.
+Release, run the tests, and in a second job publish the window app, build the setup installer,
+install it silently into a temp folder, check `Helix.exe` and the bundled tools, and run the
+uninstaller. `.github/workflows/release.yml` runs on `v*` tags, signs when the signing secrets
+are set, and attaches the setup exe and self-contained zips for the window and the CLI to a
+GitHub release.
