@@ -3,6 +3,7 @@ using System.Text;
 using Helix.Core;
 using Helix.Core.Install;
 using Helix.Core.Platform;
+using Helix.Core.Updates;
 using Helix.Core.Util;
 
 namespace Helix.Cli;
@@ -38,6 +39,11 @@ internal static class Program
         {
             Console.WriteLine("Helix " + VersionText());
             return 0;
+        }
+
+        if (options.ShowCheckUpdates)
+        {
+            return await CheckUpdatesAsync();
         }
 
         // The codecs create Global\ shared memory, so extraction needs administrator rights.
@@ -134,6 +140,33 @@ internal static class Program
     private static string VersionText() =>
         typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";
 
+    private static async Task<int> CheckUpdatesAsync()
+    {
+        Version version = typeof(Program).Assembly.GetName().Version ?? new Version(1, 0, 0);
+        UpdateCheckResult result = await UpdateChecker.CheckDetailedAsync(version);
+        if (result.Failed)
+        {
+            Console.Error.WriteLine("error: could not check for updates (no answer from GitHub)");
+            return 1;
+        }
+
+        if (result.Update is null)
+        {
+            Console.WriteLine("Helix " + VersionText() + " is the latest version.");
+            return 0;
+        }
+
+        UpdateInfo info = result.Update;
+        Console.WriteLine("Update available: Helix " + info.Version.ToString(3) + " (you have " + VersionText() + ").");
+        Console.WriteLine(info.ReleaseUrl);
+        if (info.SetupUrl is not null)
+        {
+            Console.WriteLine(info.SetupUrl);
+        }
+
+        return 0;
+    }
+
     private static void PrintUsage(TextWriter writer)
     {
         writer.WriteLine("Helix - install an Inno Setup + FreeArc game setup and delete each .bin archive");
@@ -147,6 +180,7 @@ internal static class Program
         writer.WriteLine("  --no-verify     Skip the MD5 check of unpacked files.");
         writer.WriteLine("  --no-elevate    Do not ask for administrator rights.");
         writer.WriteLine("  --dry-run       Show the install plan and exit.");
+        writer.WriteLine("  --check-updates Ask GitHub for a newer Helix release and exit.");
         writer.WriteLine("  -h, --help      Show this help.");
         writer.WriteLine("  --version       Show the version.");
         writer.WriteLine();

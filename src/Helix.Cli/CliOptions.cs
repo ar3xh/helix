@@ -21,6 +21,8 @@ internal sealed class CliOptions
 
     public bool ShowVersion { get; private set; }
 
+    public bool ShowCheckUpdates { get; private set; }
+
     /// <summary>Returns null and sets <paramref name="error"/> when the arguments are wrong.</summary>
     public static CliOptions? Parse(string[] args, out string? error)
     {
@@ -38,6 +40,9 @@ internal sealed class CliOptions
                     break;
                 case "--version":
                     options.ShowVersion = true;
+                    break;
+                case "--check-updates":
+                    options.ShowCheckUpdates = true;
                     break;
                 case "--keep-setup":
                     options.KeepSetup = true;
@@ -66,7 +71,7 @@ internal sealed class CliOptions
             }
         }
 
-        if (options.ShowHelp || options.ShowVersion)
+        if (options.ShowHelp || options.ShowVersion || options.ShowCheckUpdates)
         {
             return options;
         }
