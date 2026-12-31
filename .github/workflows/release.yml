@@ -67,8 +67,16 @@ jobs:
       - name: Create GitHub release
         uses: softprops/action-gh-release@v2
         with:
+          name: Helix v${{ steps.version.outputs.value }}
+          body: |
+            Helix ${{ steps.version.outputs.value }} — installer and updater for FitGirl repacks on Windows.
+
+            - **Helix-Setup-${{ steps.version.outputs.value }}.exe** (recommended): installs Helix for all users. Choose the install folder, a desktop shortcut and a Start menu entry.
+            - **Helix-win-x64.zip**: portable window app, no install.
+            - **Helix.Cli-win-x64.zip**: command line tool for scripts.
+
+            Helix checks GitHub for new versions and can install an update from inside the window.
           files: |
             Helix-win-x64.zip
             Helix.Cli-win-x64.zip
             dist/Helix-Setup-${{ steps.version.outputs.value }}.exe
-          generate_release_notes: true
