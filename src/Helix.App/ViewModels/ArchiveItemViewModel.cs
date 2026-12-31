@@ -11,6 +11,7 @@ public enum ArchiveStatus
     Waiting,
     Extracting,
     Checked,
+    Skipped,
     Deleted,
     Failed,
     Kept,
@@ -135,6 +136,19 @@ public sealed class ArchiveItemViewModel : ObservableObject
                 : string.Create(CultureInfo.InvariantCulture, $"Checked \u00b7 {fileCount:N0} files");
         StatusBrush = CheckedBrush;
         BadgeBrush = CheckedBadge;
+        ProgressVisibility = Visibility.Collapsed;
+    }
+
+    /// <summary>The files of this archive were already complete in the game folder: no extraction was needed.</summary>
+    public void AlreadyInstalled(int fileCount)
+    {
+        _status = ArchiveStatus.Skipped;
+        Fraction = 100;
+        StatusText = fileCount == 1
+            ? "Already in place \u00b7 1 file"
+            : string.Create(CultureInfo.InvariantCulture, $"Already in place \u00b7 {fileCount:N0} files");
+        StatusBrush = DeletedBrush;
+        BadgeBrush = DeletedBadge;
         ProgressVisibility = Visibility.Collapsed;
     }
 

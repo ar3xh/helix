@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
@@ -11,6 +12,7 @@ using Helix.Core;
 using Helix.Core.Archive;
 using Helix.Core.Install;
 using Helix.Core.Platform;
+using Helix.Core.Updates;
 using Helix.Core.Util;
 
 namespace Helix.App.ViewModels;
@@ -51,6 +53,12 @@ public sealed class MainViewModel : ObservableObject
     private string _logText = "";
     private bool _keepSetup;
     private bool _verifyHashes = true;
+    private int _runFiles;
+    private long _runInstalledBytes;
+    private long _runFreedBytes;
+    private bool _updateAvailable;
+    private string _updateText = "";
+    private string _updateUrl = "";
 
     public MainViewModel(IFolderPicker folderPicker, AppArguments args)
     {
@@ -67,6 +75,8 @@ public sealed class MainViewModel : ObservableObject
         BrowseTargetCommand = new RelayCommand(BrowseTarget, () => !IsInstalling);
         InstallCommand = new AsyncRelayCommand(InstallAsync, () => CanInstall);
         CancelCommand = new RelayCommand(CancelInstall, () => IsInstalling);
+        UpdateCommand = new RelayCommand(OpenUpdate);
+        DismissUpdateCommand = new RelayCommand(() => UpdateAvailable = false);
 
         AdminNote = Elevation.IsAdministrator()
             ? "Running with administrator rights. The extraction codecs work."
@@ -80,6 +90,8 @@ public sealed class MainViewModel : ObservableObject
         {
             _ = RefreshPlanAsync();
         }
+
+        _ = CheckForUpdatesAsync();
     }
 
     public event EventHandler? CloseRequested;
@@ -98,7 +110,31 @@ public sealed class MainViewModel : ObservableObject
 
     public RelayCommand CancelCommand { get; }
 
+    public RelayCommand UpdateCommand { get; }
+
+    public RelayCommand DismissUpdateCommand { get; }
+
     public bool CloseWhenStopped { get; set; }
+
+    public bool UpdateAvailable
+    {
+        get => _updateAvailable;
+        private set
+        {
+            if (SetProperty(ref _updateAvailable, value))
+            {
+                OnPropertyChanged(nameof(UpdateVisibility));
+            }
+        }
+    }
+
+    public Visibility UpdateVisibility => UpdateAvailable ? Visibility.Visible : Visibility.Collapsed;
+
+    public string UpdateText
+    {
+        get => _updateText;
+        private set => SetProperty(ref _updateText, value);
+    }
 
     public string SetupPath
     {
@@ -479,6 +515,9 @@ public sealed class MainViewModel : ObservableObject
 
         ProgressPercent = 0;
         ProgressDetail = "Reading setup.exe ...";
+        _runFiles = 0;
+        _runInstalledBytes = 0;
+        _runFreedBytes = 0;
         InstalledText = "0 B";
         FreedText = "0 B";
         FilesText = "0";
@@ -586,13 +625,59 @@ public sealed class MainViewModel : ObservableObject
                 break;
             case InstallEventKind.ArchiveCompleted:
                 item?.Complete(ev.FileCount);
+                AddRunProgress(item, ev.FileCount);
+                break;
+            case InstallEventKind.ArchiveSkipped:
+                item?.AlreadyInstalled(ev.FileCount);
+                AddRunProgress(item, ev.FileCount);
                 break;
             case InstallEventKind.ArchiveDeleted:
                 item?.MarkDeleted(ev.FreedBytes);
+                _runFreedBytes += ev.FreedBytes;
+                FreedText = HumanSize.Format(_runFreedBytes);
                 break;
             case InstallEventKind.ArchiveFailed:
                 item?.Fail();
                 break;
+        }
+    }
+
+    private void AddRunProgress(ArchiveItemViewModel? item, int fileCount)
+    {
+        _runFiles += fileCount;
+        _runInstalledBytes += item?.Archive.TotalBytes ?? 0;
+        FilesText = _runFiles.ToString("N0", CultureInfo.InvariantCulture);
+        InstalledText = HumanSize.Format(_runInstalledBytes);
+    }
+
+    private async Task CheckForUpdatesAsync()
+    {
+        Version current = Assembly.GetExecutingAssembly().GetName().Version ?? new Version(1, 0, 0);
+        UpdateInfo? info = await UpdateChecker.CheckAsync(current);
+        if (info is null)
+        {
+            return;
+        }
+
+        _ = _dispatcher.BeginInvoke(() =>
+        {
+            UpdateText = $"Helix {info.Version.ToString(3)} is available";
+            _updateUrl = info.ReleaseUrl;
+            UpdateAvailable = true;
+            AppendLog($"Update available: Helix {info.Version.ToString(3)}");
+        });
+    }
+
+    private void OpenUpdate()
+    {
+        string url = _updateUrl.Length > 0 ? _updateUrl : UpdateChecker.ReleasesPageUrl;
+        try
+        {
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            AppendLog("Could not open the release page: " + e.Message);
         }
     }
 
