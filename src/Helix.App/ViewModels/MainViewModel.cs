@@ -58,7 +58,13 @@ public sealed class MainViewModel : ObservableObject
     private long _runFreedBytes;
     private bool _updateAvailable;
     private string _updateText = "";
+    private string _updateDetailText = "";
+    private string _updateButtonText = "Update now";
     private string _updateUrl = "";
+    private UpdateInfo? _updateInfo;
+    private bool _updateCanInstall;
+    private bool _updating;
+    private string _statusNote = "";
 
     public MainViewModel(IFolderPicker folderPicker, AppArguments args)
     {
@@ -75,7 +81,8 @@ public sealed class MainViewModel : ObservableObject
         BrowseTargetCommand = new RelayCommand(BrowseTarget, () => !IsInstalling);
         InstallCommand = new AsyncRelayCommand(InstallAsync, () => CanInstall);
         CancelCommand = new RelayCommand(CancelInstall, () => IsInstalling);
-        UpdateCommand = new RelayCommand(OpenUpdate);
+        UpdateCommand = new AsyncRelayCommand(RunUpdateAsync, () => !_updating && !IsInstalling);
+        CheckUpdatesCommand = new AsyncRelayCommand(() => CheckForUpdatesAsync(manual: true));
         DismissUpdateCommand = new RelayCommand(() => UpdateAvailable = false);
 
         AdminNote = Elevation.IsAdministrator()
@@ -91,7 +98,7 @@ public sealed class MainViewModel : ObservableObject
             _ = RefreshPlanAsync();
         }
 
-        _ = CheckForUpdatesAsync();
+        _ = CheckForUpdatesAsync(manual: false);
     }
 
     public event EventHandler? CloseRequested;
@@ -110,7 +117,9 @@ public sealed class MainViewModel : ObservableObject
 
     public RelayCommand CancelCommand { get; }
 
-    public RelayCommand UpdateCommand { get; }
+    public AsyncRelayCommand UpdateCommand { get; }
+
+    public AsyncRelayCommand CheckUpdatesCommand { get; }
 
     public RelayCommand DismissUpdateCommand { get; }
 
@@ -135,6 +144,33 @@ public sealed class MainViewModel : ObservableObject
         get => _updateText;
         private set => SetProperty(ref _updateText, value);
     }
+
+    public string UpdateDetailText
+    {
+        get => _updateDetailText;
+        private set => SetProperty(ref _updateDetailText, value);
+    }
+
+    public string UpdateButtonText
+    {
+        get => _updateButtonText;
+        private set => SetProperty(ref _updateButtonText, value);
+    }
+
+    /// <summary>Short message in the footer: result of a manual update check or an update step.</summary>
+    public string StatusNote
+    {
+        get => _statusNote;
+        private set
+        {
+            if (SetProperty(ref _statusNote, value))
+            {
+                OnPropertyChanged(nameof(StatusNoteVisibility));
+            }
+        }
+    }
+
+    public Visibility StatusNoteVisibility => _statusNote.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
     public string SetupPath
     {
@@ -211,6 +247,7 @@ public sealed class MainViewModel : ObservableObject
             CancelCommand.RaiseCanExecuteChanged();
             BrowseSetupCommand.RaiseCanExecuteChanged();
             BrowseTargetCommand.RaiseCanExecuteChanged();
+            UpdateCommand.RaiseCanExecuteChanged();
         }
     }
 
@@ -650,22 +687,133 @@ public sealed class MainViewModel : ObservableObject
         InstalledText = HumanSize.Format(_runInstalledBytes);
     }
 
-    private async Task CheckForUpdatesAsync()
+    private async Task CheckForUpdatesAsync(bool manual)
     {
+        if (manual)
+        {
+            StatusNote = "Checking for updates ...";
+            AppendLog("Checking for updates ...");
+        }
+
         Version current = Assembly.GetExecutingAssembly().GetName().Version ?? new Version(1, 0, 0);
-        UpdateInfo? info = await UpdateChecker.CheckAsync(current);
-        if (info is null)
+        UpdateCheckResult result = await UpdateChecker.CheckDetailedAsync(current);
+        ApplyUpdateCheck(result, current, manual);
+    }
+
+    private void ApplyUpdateCheck(UpdateCheckResult result, Version current, bool manual)
+    {
+        if (result.Failed)
+        {
+            if (manual)
+            {
+                StatusNote = "Could not check for updates. Check your internet connection.";
+                AppendLog("Update check failed: GitHub did not answer.");
+            }
+
+            return;
+        }
+
+        if (result.Update is null)
+        {
+            if (manual)
+            {
+                StatusNote = "Helix v" + current.ToString(3) + " is the latest version.";
+                AppendLog("Update check: Helix v" + current.ToString(3) + " is the latest version.");
+            }
+
+            return;
+        }
+
+        UpdateInfo info = result.Update;
+        _updateInfo = info;
+        _updateUrl = info.ReleaseUrl;
+        _updateCanInstall = info.SetupUrl is not null;
+        UpdateText = $"Helix {info.Version.ToString(3)} is available";
+        UpdateDetailText = _updateCanInstall
+            ? "Download the new setup and install it now."
+            : "Open the release page to get the new version.";
+        UpdateButtonText = _updateCanInstall ? "Update now" : "Open release page";
+        UpdateAvailable = true;
+        if (manual)
+        {
+            StatusNote = "A new version is available.";
+        }
+
+        AppendLog($"Update available: Helix {info.Version.ToString(3)}");
+    }
+
+    /// <summary>Update button: downloads the release setup and starts it, or opens the release page.</summary>
+    private async Task RunUpdateAsync()
+    {
+        if (_updating)
         {
             return;
         }
 
-        _ = _dispatcher.BeginInvoke(() =>
+        if (!_updateCanInstall || _updateInfo is null)
         {
-            UpdateText = $"Helix {info.Version.ToString(3)} is available";
-            _updateUrl = info.ReleaseUrl;
-            UpdateAvailable = true;
-            AppendLog($"Update available: Helix {info.Version.ToString(3)}");
-        });
+            OpenUpdate();
+            return;
+        }
+
+        UpdateInfo info = _updateInfo;
+        _updating = true;
+        UpdateCommand.RaiseCanExecuteChanged();
+        UpdateText = $"Helix {info.Version.ToString(3)} is available";
+        UpdateDetailText = "Downloading the setup ...";
+        UpdateButtonText = "Updating ...";
+        StatusNote = "Downloading update ...";
+        AppendLog("Downloading update " + (info.SetupName ?? info.Tag) + " ...");
+
+        string setupPath;
+        try
+        {
+            var progress = new Progress<double>(fraction =>
+            {
+                string percent = fraction.ToString("0%", CultureInfo.InvariantCulture);
+                UpdateDetailText = "Downloading the setup ... " + percent;
+                StatusNote = "Downloading update ... " + percent;
+            });
+            setupPath = await UpdateDownloader.DownloadAsync(info, UpdateDownloader.GetDownloadDirectory(), progress);
+        }
+        catch (Exception e) when (e is UpdateDownloadException or IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            AppendLog("ERROR: " + e.Message);
+            UpdateDetailText = e.Message;
+            UpdateButtonText = "Try again";
+            StatusNote = "Update did not finish.";
+            _updating = false;
+            UpdateCommand.RaiseCanExecuteChanged();
+            return;
+        }
+
+        AppendLog("Update downloaded: " + setupPath);
+        UpdateDetailText = "Starting the setup. Helix closes and starts again.";
+        UpdateButtonText = "Updating ...";
+        StatusNote = "Starting the update setup ...";
+        try
+        {
+            // The setup needs administrator rights, so Windows shows the UAC prompt here.
+            Process.Start(new ProcessStartInfo(setupPath)
+            {
+                UseShellExecute = true,
+                Arguments = "/SILENT /SUPPRESSMSGBOXES /NORESTART /FORCECLOSEAPPLICATIONS",
+            });
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or FileNotFoundException)
+        {
+            AppendLog("ERROR: Could not start the update setup: " + e.Message);
+            UpdateDetailText = "Could not start the setup. Open the release page to install it by hand.";
+            UpdateButtonText = "Open release page";
+            StatusNote = "Update did not start.";
+            _updateCanInstall = false;
+            _updating = false;
+            UpdateCommand.RaiseCanExecuteChanged();
+            return;
+        }
+
+        AppendLog("Helix closes so the setup can replace it. Helix starts again when the update is done.");
+        CloseRequested?.Invoke(this, EventArgs.Empty);
     }
 
     private void OpenUpdate()

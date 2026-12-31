@@ -34,6 +34,7 @@
                 </Border>
             </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,0">
+                <Button Style="{StaticResource GhostButtonStyle}" Height="26" Padding="10,0" Margin="0,0,6,0" Content="Check for updates" FontSize="11.5" ToolTip="Ask GitHub for a newer Helix release" Command="{Binding CheckUpdatesCommand}" WindowChrome.IsHitTestVisibleInChrome="True"/>
                 <Button Style="{StaticResource WinButtonStyle}" Content="&#x2013;" Click="OnMinimize" ToolTip="Minimize" WindowChrome.IsHitTestVisibleInChrome="True"/>
                 <Button Style="{StaticResource WinCloseButtonStyle}" Content="&#x2715;" Click="OnClose" ToolTip="Close" WindowChrome.IsHitTestVisibleInChrome="True"/>
             </StackPanel>
@@ -334,6 +335,7 @@
                     </Ellipse.Style>
                 </Ellipse>
                 <TextBlock Text="{Binding StatusText}" FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                <TextBlock Style="{StaticResource CaptionStyle}" Text="{Binding StatusNote}" Margin="12,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="360" Visibility="{Binding StatusNoteVisibility}" ToolTip="{Binding StatusNote}"/>
                 <TextBlock Style="{StaticResource CaptionStyle}" Text="Keep this window open while the install runs." Margin="12,0,0,0" VerticalAlignment="Center" Visibility="{Binding InstallingVisibility}"/>
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal">
@@ -357,10 +359,10 @@
                 </Border>
                 <StackPanel Grid.Column="1" Margin="10,0,10,0" VerticalAlignment="Center">
                     <TextBlock Text="{Binding UpdateText}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis"/>
-                    <TextBlock Text="A new version is ready to download." Style="{StaticResource CaptionStyle}"/>
+                    <TextBlock Text="{Binding UpdateDetailText}" Style="{StaticResource CaptionStyle}" TextWrapping="Wrap" MaxWidth="240"/>
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Style="{StaticResource GhostButtonStyle}" Content="Download" Command="{Binding UpdateCommand}"/>
+                    <Button Style="{StaticResource GhostButtonStyle}" Content="{Binding UpdateButtonText}" Command="{Binding UpdateCommand}"/>
                     <Button Style="{StaticResource WinButtonStyle}" Content="&#x2715;" Width="28" Height="28" Margin="4,0,0,0" ToolTip="Dismiss" Command="{Binding DismissUpdateCommand}"/>
                 </StackPanel>
             </Grid>
