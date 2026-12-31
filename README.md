@@ -21,7 +21,7 @@
 
 # Helix
 
-**Install a FitGirl repack without doubling the disk use.**
+**Install a repack without doubling the disk use.**
 
 Helix unpacks each `.bin` archive of a setup with the setup's own decoder,
 checks every file that came out of it, and then deletes that archive before it starts the next one.
