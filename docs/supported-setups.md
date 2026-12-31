@@ -33,12 +33,17 @@ structure is different, it stops with a message and changes nothing.
 - On a failed extraction, a failed check, cancel or stall, the current archive and all later
   archives are kept. You can run the install again to retry.
 - Already deleted archives are skipped on a retry; only the remaining `.bin` files are processed.
+- Before an archive is unpacked, its files are checked in the game folder (size and MD5). When
+  every file is already in place, the extraction is skipped and the archive is deleted.
 - `setup.exe` is deleted only after all archives succeed (use `--keep-setup` to keep it).
+- `fitgirl.md5` is read from `_Redist\fitgirl.md5`, the game folder root, or the setup folder.
+  When no list is found, sizes are still checked.
 
 ## Tested setups
 
 | Game | Setup files | Result |
 | --- | --- | --- |
 | Until Then | `setup.exe`, `01.bin` (1.8 GB), `02.bin` (18.5 MB) | 16 files unpacked, MD5 checked, all setup files deleted |
+| Grand Theft Auto VI | `setup.exe`, `fg-01.bin` .. `fg-06.bin` (codec helpers inside `fg-06.bin`, three `ttdb_*.ttpf` names, 4 GB+ archives) | helper archive unpacked first, MD5 matched by path; retry skips complete archives |
 
 If you test another game, please add a line to this table in a pull request.

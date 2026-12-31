@@ -22,11 +22,28 @@ jobs:
       - name: Test
         run: dotnet test tests/Helix.Core.Tests/Helix.Core.Tests.csproj -c Release
 
+
+      - name: Read version from tag
+        id: version
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}".TrimStart('v')
+          "value=$version" >> $env:GITHUB_OUTPUT
+
       - name: Publish window app
-        run: dotnet publish src/Helix.App/Helix.App.csproj -c Release -r win-x64 --self-contained true -o publish/gui
+        run: dotnet publish src/Helix.App/Helix.App.csproj -c Release -r win-x64 --self-contained true -p:Version=${{ steps.version.outputs.value }} -o publish/gui
 
       - name: Publish command line tool
-        run: dotnet publish src/Helix.Cli/Helix.Cli.csproj -c Release -r win-x64 --self-contained true -o publish/cli
+        run: dotnet publish src/Helix.Cli/Helix.Cli.csproj -c Release -r win-x64 --self-contained true -p:Version=${{ steps.version.outputs.value }} -o publish/cli
+
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      - name: Build setup installer
+        shell: pwsh
+        run: |
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DMyAppVersion=${{ steps.version.outputs.value }}" installer\helix.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Zip builds
         shell: pwsh
@@ -40,4 +57,5 @@ jobs:
           files: |
             Helix-win-x64.zip
             Helix.Cli-win-x64.zip
+            dist/Helix-Setup-${{ steps.version.outputs.value }}.exe
           generate_release_notes: true

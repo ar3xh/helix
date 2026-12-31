@@ -6,10 +6,36 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-31
+
 ### Added
 
+- Skip extraction when an archive is already installed. Before unpacking, Helix checks the
+  files of the archive in the game folder (size and MD5). When every file is in place, it
+  skips the unpacking, deletes the archive and continues. A retry no longer redoes finished
+  work.
+- Update notice. On start the window asks the GitHub API for the latest Helix release and
+  shows a notice in the bottom-right corner with a **Download** button when a newer version
+  exists. A network error is ignored.
+- Windows setup installer (`installer/helix.iss`, Inno Setup) built by the release workflow and
+  attached to each release as `Helix-Setup-<version>.exe`. A download page for GitHub Pages is
+  in `site/` with its own workflow.
+- Codec helper line in the activity log: which helper program comes from which archive, or
+  from the game folder.
+- Read the MD5 list from `<target>\_Redist\fitgirl.md5`, `<target>\fitgirl.md5` or the setup
+  folder when the first one does not exist.
+- Design guide in `docs/design.md`; the window follows its spacing, type, color and state
+  rules.
+
+### Changed
+
+- The window shows the file, installed and freed counters live during the install, and counts
+  skipped archives in the final numbers.
+- New window design: one accent color, neutral surfaces, 8 px spacing grid, no decorative
+  gradients, and an update notice in the corner.
 - The window saves the activity log of the last run to `%TEMP%\helix-last-run.log`; a new run
   clears the window log, the file stays for diagnosis.
+- Version is now 1.1.0.
 
 ### Changed
 

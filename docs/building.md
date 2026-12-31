@@ -57,7 +57,8 @@ Zip the folders and share them. The release workflow does this for every `v*` ta
 | `Helix.Core.Tests` | `net8.0-windows` | xUnit, Microsoft.NET.Test.Sdk |
 
 Version numbers are in `Directory.Build.props` (`<Version>`). The window shows the value in its
-title bar.
+title bar and compares it with the latest GitHub release for the update notice. Bump `<Version>`
+and `CHANGELOG.md` before a release tag.
 
 ## Native host
 
@@ -88,6 +89,26 @@ Check the result is x86 (`file` prints `PE32 ... Intel i386`), then run a real i
 
 License files for innoextract's bundled libraries (Boost, liblzma, libstdc++) are in
 `assets/tools/licenses`.
+
+## Build the Windows setup installer
+
+The release workflow builds `Helix-Setup-<version>.exe` with
+[Inno Setup](https://jrsoftware.org/isinfo.php) 6. To build it locally:
+
+```powershell
+dotnet publish src/Helix.App/Helix.App.csproj -c Release -r win-x64 --self-contained true -o publish/gui
+& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DMyAppVersion=1.1.0" installer\helix.iss
+```
+
+The result is `dist\Helix-Setup-1.1.0.exe`. The script installs into `Program Files\Helix`, adds
+Start menu and optional desktop shortcuts, and registers an uninstaller.
+
+## Download page
+
+`site/index.html` is a static page for GitHub Pages. Set **Settings > Pages > Source** to
+**GitHub Actions** once; after that every push to `site/` deploys it with
+`.github/workflows/pages.yml`. The download button asks the GitHub API for the newest
+`Helix-Setup-*.exe` and falls back to the releases page.
 
 ## CI
 

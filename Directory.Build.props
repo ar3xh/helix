@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <Deterministic>true</Deterministic>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Authors>Helix contributors</Authors>
     <Product>Helix</Product>
     <Copyright>Copyright (c) 2026 Helix contributors</Copyright>

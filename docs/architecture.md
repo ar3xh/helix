@@ -31,6 +31,10 @@ Helix.Cli (console)   ──┘                         ──> innoextract.exe 
 5. **Temp and codec settings** — create `<target>\.helix-tmp`; tune `CLS.ini`
    (see below).
 6. **For each archive** (`ArchiveOrder` order):
+   - **already installed check** — when the archive index is readable, `CheckArchiveFiles`
+     checks every file in the target folder (size, and MD5 when enabled). When none is missing
+     or bad, the extraction is skipped: helpers are copied from the game folder, the archive is
+     deleted and `ArchiveSkipped` is raised;
    - some repacks keep the helper programs of external codecs (`rpf.exe`, `xt3a\xtool.exe`, ...
      named in `arc.ini`) inside one of the `.bin` archives instead of the setup's tools folder.
      `ArchiveOrder` reads the block methods of every archive, lists the helpers the tools folder
@@ -42,7 +46,7 @@ Helix.Cli (console)   ──┘                         ──> innoextract.exe 
      with the working folder set to `<tools>`;
    - read the host's stdout lines to show progress; stop the process tree on cancel or when no
      progress line arrives for 15 minutes;
-   - check the files of this archive (size, and MD5 against `<target>\_Redist\fitgirl.md5`);
+   - check the files of this archive (size, and MD5 against `fitgirl.md5`);
    - on success, delete this `.bin` and update counters; on any problem, keep it and stop.
 7. **Finish** — delete `setup.exe` unless `--keep-setup`, then remove the temp folders.
 
@@ -101,6 +105,15 @@ programs use memory, the codec cannot allocate that and extraction stops with
   use raw LZMA1 (decoded with SharpCompress `LzmaStream`) or `storing`.
 
 The reader holds no state and does not unpack data blocks.
+
+## Updates and distribution
+
+- `UpdateChecker` asks `https://api.github.com/repos/ar3xh/helix/releases/latest` on start. A
+  newer, non-draft, non-prerelease tag shows the update notice; the download button opens the
+  release page. Errors are ignored.
+- The release workflow publishes the app and CLI, builds `Helix-Setup-<version>.exe` with Inno
+  Setup (`installer/helix.iss`) and attaches it plus the two zips to the GitHub release.
+- `site/` is a static download page, deployed to GitHub Pages by `pages.yml`.
 
 ## Elevation
 

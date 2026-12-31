@@ -57,8 +57,20 @@ that `setup.exe` and the `.bin` files belong to the same release.
 ## "check failed for <archive>: N missing, M bad"
 
 A file of that archive is missing, has the wrong size, or its MD5 does not match
-`_Redist\fitgirl.md5`. The archive was kept. Run the install again; if it fails at the same file,
+`fitgirl.md5`. The archive was kept. Run the install again; if it fails at the same file,
 the archive or the disk may be damaged.
+
+## "... file(s) already in place; skipping extraction of <archive>"
+
+This is normal on a retry. Every file of the archive is in the game folder and passed the size
+and MD5 check, so Helix skips the extraction and deletes the archive. You can also delete the
+archive again only if a file fails the check; Helix then unpacks that archive again.
+
+## The update notice does not show
+
+The window asks GitHub for the latest release on start. No internet, a proxy, or a release
+marked as draft or pre-release gives no notice. Open the release page from the README to
+check by hand.
 
 ## "no progress for 15 minutes; stopped"
 

@@ -9,14 +9,27 @@ checks every file that came out of it, and then deletes that archive before it s
 Peak disk use stays close to the installed game plus one archive, so a large game can fit on a
 drive that could not hold the game and all setup files at the same time.
 
+## Download
+
+- Windows setup: `Helix-Setup-<version>.exe` on the
+  [latest release](https://github.com/ar3xh/helix/releases/latest).
+- Download page for GitHub Pages: `site/index.html` (workflow `.github/workflows/pages.yml`).
+- The app checks for a newer release on start and shows a notice in the corner with a link.
+
 ## Features
 
 - Works with any number of `.bin` archives, with any names and sizes (sorted in natural order).
 - Checks every unpacked file (size and `fitgirl.md5`) before it deletes the archive.
+- Skips an archive whose files are already complete in the game folder (size and MD5 pass), so
+  a retry does not redo finished work.
+- Finds codec helper programs (`rpf.exe`, `ttpf.exe`, `awc.exe`, `xt3a\xtool.exe`) inside the
+  archives when the setup's tools folder does not have them, and unpacks that archive first.
 - Deletes a `.bin` only after its files are in place and checked. A failed or cancelled archive is kept.
 - Checks free space first: free space now, plus the space the archives will free, against the unpacked size.
 - Lowers the codec memory limits in the setup's `CLS.ini` to fit this PC.
-- Modern WPF window with a live install plan, per-archive state, overall progress and an activity log.
+- WPF window with a live install plan, per-archive state, overall progress and an activity log.
+  It follows [docs/design.md](docs/design.md).
+- Tells you when a newer release is out (GitHub releases) and opens the download page.
 - Command line tool for scripts and automation.
 
 ## Supported setups
@@ -95,7 +108,8 @@ More: [docs/building.md](docs/building.md).
 1. `innoextract.exe` reads `unarc.dll`, `arc.ini`, `CLS.ini` and helper files out of `setup.exe`.
 2. For each `.bin` (in natural order): the 32-bit host `unarc-host-x86.exe` calls the setup's own
    `unarc.dll!FreeArcExtract`, which unpacks that archive into the install folder.
-3. The files of that archive are checked (size and MD5).
+3. If every file of that archive is already in the game folder (size and MD5 pass), extraction
+   is skipped. Otherwise the archive is unpacked and its files are checked (size and MD5).
 4. Only then is that `.bin` deleted. The next archive starts with its space already free.
 5. After the last archive, `setup.exe` is deleted (unless `--keep-setup`).
 
@@ -111,7 +125,9 @@ Details: [docs/architecture.md](docs/architecture.md).
 | `tests/Helix.Core.Tests` | xUnit tests for the core library |
 | `assets/tools` | Bundled `innoextract.exe`, native `unarc-host-x86.exe`, their license files |
 | `native/unarc-host` | C source of the 32-bit host and its build script |
-| `docs` | Architecture, supported setups, building, troubleshooting |
+| `docs` | Architecture, design guide, supported setups, building, troubleshooting |
+| `installer` | Inno Setup script for the Windows setup installer |
+| `site` | Download page for GitHub Pages |
 
 ## Contributing
 
