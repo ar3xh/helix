@@ -1,5 +1,5 @@
 <h3 align="center">☕ <a href="https://buymeacoffee.com/ar3x">BUY ME A COFFEE</a></h3>
-<p align="center"><b>You can buy me a coffee to support and develop Helix. Remember, Helix is free and will always remain free!</b></p>
+<p align="center"><b>You can buy me a coffee to support and develop Helix.</b></p>
 
 <p align="center">
   <img src="docs/screenshot.png" alt="Helix window" width="100%">
