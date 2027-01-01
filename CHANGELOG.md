@@ -6,6 +6,16 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Add `.exe` to codec helper names that `arc.ini` writes without an extension (for example
+  `rzw d f2 f1 1023 1023` for `rzw.exe`). Helix reported the helper as missing and stopped
+  with `Missing codec helper program(s): rzw` before unpacking (Card Cultivation).
+
+### Removed
+
+- GitHub Pages download page in `site/` (the page is now part of the portfolio site).
+
 ## [1.1.0] - 2026-12-31
 
 ### Added

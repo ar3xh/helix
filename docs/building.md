@@ -129,13 +129,6 @@ When both exist, the release workflow signs `Helix.exe`, `Helix.Cli.exe` and the
 `signtool.exe` (SHA-256, DigiCert timestamp) using `installer/sign.ps1`. Without them the signing
 steps are skipped.
 
-## Download page
-
-`site/index.html` is a static page for GitHub Pages. Set **Settings > Pages > Source** to
-**GitHub Actions** once; after that every push to `site/` deploys it with
-`.github/workflows/pages.yml`. The download button asks the GitHub API for the newest
-`Helix-Setup-*.exe` and falls back to the releases page.
-
 ## CI
 
 `.github/workflows/ci.yml` runs on `windows-latest` for pushes and pull requests: restore, build in

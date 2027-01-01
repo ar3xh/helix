@@ -113,7 +113,6 @@ The reader holds no state and does not unpack data blocks.
   release page. Errors are ignored.
 - The release workflow publishes the app and CLI, builds `Helix-Setup-<version>.exe` with Inno
   Setup (`installer/helix.iss`) and attaches it plus the two zips to the GitHub release.
-- `site/` is a static download page, deployed to GitHub Pages by `pages.yml`.
 
 ## Elevation
 

@@ -45,5 +45,6 @@ structure is different, it stops with a message and changes nothing.
 | --- | --- | --- |
 | Until Then | `setup.exe`, `01.bin` (1.8 GB), `02.bin` (18.5 MB) | 16 files unpacked, MD5 checked, all setup files deleted |
 | Grand Theft Auto VI | `setup.exe`, `fg-01.bin` .. `fg-06.bin` (codec helpers inside `fg-06.bin`, three `ttdb_*.ttpf` names, 4 GB+ archives) | helper archive unpacked first, MD5 matched by path; retry skips complete archives |
+| Card Cultivation | `setup.exe`, `fg-01.bin` (648 MB), `fg-02.bin` (18 MB) | 87 files unpacked, MD5 checked, all setup files deleted |
 
 If you test another game, please add a line to this table in a pull request.

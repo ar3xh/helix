@@ -144,7 +144,6 @@ Details: [docs/architecture.md](docs/architecture.md).
 | `native/unarc-host` | C source of the 32-bit unpack host and its build script |
 | `docs` | Architecture, design guide, supported setups, building, troubleshooting |
 | `installer` | Script for the Windows setup installer |
-| `site` | Download page for GitHub Pages |
 
 ## Contributing
 
