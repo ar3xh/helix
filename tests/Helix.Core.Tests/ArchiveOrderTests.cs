@@ -54,6 +54,31 @@ public class ArchiveOrderTests : IDisposable
     }
 
     [Fact]
+    public void ArcIni_AddsExeToCommandsWithoutExtension()
+    {
+        IReadOnlyDictionary<string, string> map = ArcIni.ReadUnpackersText(
+            "[External compressor:rzwb]\nunpackcmd = rzw d f2 f1 1023 1023\n");
+
+        Assert.Equal("rzw.exe", map["rzwb"]);
+    }
+
+    [Fact]
+    public void Plan_FindsAHelperNamedWithoutExtensionInTheToolsFolder()
+    {
+        string tools = NewFolder("tools");
+        File.WriteAllText(Path.Combine(tools, "rzw.exe"), "x");
+        string arcIni = Path.Combine(NewFolder("setup"), "arc.ini");
+        File.WriteAllText(arcIni, "[External compressor:rzwb]\nunpackcmd = rzw d f2 f1 1023 1023\n");
+
+        ArchiveInfo gameArchive = Archive("fg-02.bin", "srep:m3zf+dispack070+delta+rzwb", ("a.dat", false));
+
+        ExtractionPlan plan = ArchiveOrder.Plan(new[] { gameArchive }, tools, arcIni);
+
+        Assert.Empty(plan.MissingHelpers);
+        Assert.Empty(plan.NeededHelpers);
+    }
+
+    [Fact]
     public void ArcIni_IgnoresSectionsThatAreNotExternalCompressors()
     {
         IReadOnlyDictionary<string, string> map = ArcIni.ReadUnpackersText(

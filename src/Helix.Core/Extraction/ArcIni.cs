@@ -80,6 +80,14 @@ public static class ArcIni
                 continue;
             }
 
+            // Some arc.ini files name the helper without its extension ("rzw d f2 f1"),
+            // while the file in the tools folder is rzw.exe.
+            int lastSlash = program.LastIndexOf('/');
+            if (!program.AsSpan(lastSlash + 1).Contains('.'))
+            {
+                program += ".exe";
+            }
+
             foreach (string method in methods)
             {
                 result.TryAdd(method, program);
