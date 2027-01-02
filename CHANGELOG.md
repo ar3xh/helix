@@ -4,13 +4,31 @@ All notable changes to this project are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 this project uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.2.0] - 2027-01-02
+
+### Added
+
+- Pick which archive extracts first. Click an archive card in the install plan to select it:
+  the card gets a highlighted border and moves to position 01. Helper archives still extract
+  before the archives that need them.
+- "Checking" state and progress on archive cards during the MD5 check, so a long check no
+  longer looks like the install stopped.
 
 ### Fixed
 
+- Overall progress no longer shows 100% when the first archive is still extracting. Each
+  archive now adds only its own share of the total size.
+- An error while deleting an archive no longer stops the install. The error is written to the
+  activity log, and the install continues with the next archive.
+- On failure or cancel, overall progress keeps the last reported value instead of resetting
+  to 0%.
 - Add `.exe` to codec helper names that `arc.ini` writes without an extension (for example
   `rzw d f2 f1 1023 1023` for `rzw.exe`). Helix reported the helper as missing and stopped
   with `Missing codec helper program(s): rzw` before unpacking (Card Cultivation).
+
+### Changed
+
+- Version is now 1.2.0.
 
 ### Removed
 

@@ -105,10 +105,10 @@ Then publish the window app and compile the script:
 ```powershell
 dotnet publish src/Helix.App/Helix.App.csproj -c Release -r win-x64 --self-contained true -o publish/gui
 $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
-& $iscc "/DMyAppVersion=1.1.0" installer\helix.iss
+& $iscc "/DMyAppVersion=1.2.0" installer\helix.iss
 ```
 
-The result is `dist\Helix-Setup-1.1.0.exe` (about 70 MB, self-contained). The wizard lets the
+The result is `dist\Helix-Setup-1.2.0.exe` (about 70 MB, self-contained). The wizard lets the
 user pick the install folder, the Start menu folder (or none) and a desktop shortcut. It
 installs into `Program Files\Helix` and registers an uninstaller.
 

@@ -2,7 +2,7 @@
 ;
 ; This .iss file is a build script, not the setup itself. ISCC compiles it into the setup
 ; program that users download:
-;   ISCC.exe /DMyAppVersion=1.1.0 installer\helix.iss
+;   ISCC.exe /DMyAppVersion=1.2.0 installer\helix.iss
 ; Publish the window app to publish\gui first (see docs/building.md). The result is
 ; dist\Helix-Setup-<version>.exe.
 ;
@@ -12,7 +12,7 @@
 ; release workflow. The [Run] entry starts Helix again after that silent update.
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.1.0"
+  #define MyAppVersion "1.2.0"
 #endif
 
 #define MyAppName "Helix"
