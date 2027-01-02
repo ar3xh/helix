@@ -2,7 +2,7 @@ namespace Helix.App;
 
 /// <summary>
 /// Window arguments: [--setup &lt;dir&gt;] [--target &lt;dir&gt;] [--keep-setup] [--no-verify] [--no-elevate]
-/// [--elevated]. Two plain folder arguments work too.
+/// [--elevated] [--order name1,name2,...]. Two plain folder arguments work too.
 /// </summary>
 public sealed record AppArguments
 {
@@ -18,6 +18,9 @@ public sealed record AppArguments
 
     public bool Elevated { get; init; }
 
+    /// <summary>Archive names in the chosen extraction order. Empty keeps the natural order.</summary>
+    public IReadOnlyList<string> Order { get; init; } = Array.Empty<string>();
+
     public static AppArguments Parse(string[] args)
     {
         string? setup = null;
@@ -26,6 +29,7 @@ public sealed record AppArguments
         bool verify = true;
         bool noElevate = false;
         bool elevated = false;
+        var order = new List<string>();
         var positional = new List<string>();
 
         for (int i = 0; i < args.Length; i++)
@@ -49,6 +53,9 @@ public sealed record AppArguments
                     break;
                 case "--elevated":
                     elevated = true;
+                    break;
+                case "--order" when i + 1 < args.Length:
+                    order.AddRange(args[++i].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
                     break;
                 default:
                     if (!args[i].StartsWith('-'))
@@ -78,6 +85,7 @@ public sealed record AppArguments
             Verify = verify,
             NoElevate = noElevate,
             Elevated = elevated,
+            Order = order,
         };
     }
 }

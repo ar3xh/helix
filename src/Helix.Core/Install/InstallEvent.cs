@@ -3,6 +3,7 @@ namespace Helix.Core.Install;
 public enum InstallEventKind
 {
     ArchiveStarted,
+    ArchiveChecking,
     ArchiveProgress,
     ArchiveCompleted,
     ArchiveSkipped,

@@ -196,6 +196,33 @@ public class ArchiveOrderTests : IDisposable
     }
 
     [Fact]
+    public void Plan_UsesThePreferredOrder()
+    {
+        string tools = NewFolder("tools");
+        ArchiveInfo first = Archive("fg-01.bin", "lzma", ("a.dat", false));
+        ArchiveInfo second = Archive("fg-02.bin", "lzma", ("b.dat", false));
+
+        ExtractionPlan plan = ArchiveOrder.Plan(new[] { first, second }, tools, null, null, new[] { "fg-02.bin", "fg-01.bin" });
+
+        Assert.Equal(new[] { "fg-02.bin", "fg-01.bin" }, plan.Archives.Select(p => p.Archive.Name));
+    }
+
+    [Fact]
+    public void Plan_KeepsHelperArchiveBeforeThePreferredArchive()
+    {
+        string tools = NewFolder("tools");
+        string arcIni = Path.Combine(NewFolder("setup"), "arc.ini");
+        File.WriteAllText(arcIni, ArcIniText);
+
+        ArchiveInfo toolsArchive = Archive("fg-06.bin", "lzma", ("rpf.exe", false));
+        ArchiveInfo gameArchive = Archive("fg-01.bin", "gta6rpf", ("pack/anim.rpf", false));
+
+        ExtractionPlan plan = ArchiveOrder.Plan(new[] { gameArchive, toolsArchive }, tools, arcIni, null, new[] { "fg-01.bin", "fg-06.bin" });
+
+        Assert.Equal(new[] { "fg-06.bin", "fg-01.bin" }, plan.Archives.Select(p => p.Archive.Name));
+    }
+
+    [Fact]
     public void Plan_WorksWithoutAnArcIni()
     {
         ArchiveInfo a = Archive("01.bin", "lzma", ("a.bin", false));

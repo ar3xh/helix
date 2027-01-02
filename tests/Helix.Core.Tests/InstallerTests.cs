@@ -140,6 +140,15 @@ public class InstallerTests : IDisposable
     }
 
     [Fact]
+    public void OverallFraction_UsesTheArchiveWeights()
+    {
+        Assert.Equal(0.255, Installer.OverallFraction(0, 51, 100, 0.5), 6);
+        Assert.Equal(1.0, Installer.OverallFraction(49, 51, 100, 1.0), 6);
+        Assert.Equal(0.51, Installer.OverallFraction(0, 51, 100, 1.0), 6);
+        Assert.Equal(0.51, Installer.OverallFraction(51, 49, 100, 0.0), 6);
+    }
+
+    [Fact]
     public void CheckArchiveFiles_PassesWhenEveryFileIsAlreadyInPlace()
     {
         string target = NewFolder("game");

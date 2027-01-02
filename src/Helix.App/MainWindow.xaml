@@ -141,6 +141,7 @@
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="*"/>
                                 <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
@@ -148,11 +149,28 @@
                                 <TextBlock Text="{Binding PlanTitle}" Style="{StaticResource H2Style}"/>
                                 <TextBlock Text="Deleted right after the check" Style="{StaticResource CaptionStyle}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                             </Grid>
-                            <ScrollViewer Grid.Row="1" Margin="0,12,0,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <TextBlock Grid.Row="1" Text="Click an archive to select it and extract it first." Style="{StaticResource CaptionStyle}" Margin="0,6,0,0" Visibility="{Binding ArchivesVisibility}"/>
+                            <ScrollViewer Grid.Row="2" Margin="0,12,0,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                                 <ItemsControl ItemsSource="{Binding Archives}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <Border Background="{StaticResource RowBrush}" CornerRadius="8" Padding="10,8" Margin="0,0,6,8">
+                                            <Border CornerRadius="8" Padding="10,8" Margin="0,0,6,8" Cursor="Hand" MouseLeftButtonDown="OnArchiveCardClick">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Background" Value="{StaticResource RowBrush}"/>
+                                                        <Setter Property="BorderBrush" Value="Transparent"/>
+                                                        <Setter Property="BorderThickness" Value="1"/>
+                                                        <Style.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter Property="Background" Value="{StaticResource ChipBrush}"/>
+                                                            </Trigger>
+                                                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                                <Setter Property="Background" Value="{StaticResource AccentSoftBrush}"/>
+                                                                <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
                                                 <Grid>
                                                     <Grid.RowDefinitions>
                                                         <RowDefinition Height="Auto"/>
@@ -183,14 +201,14 @@
                                 </ItemsControl>
                             </ScrollViewer>
                             <!-- Empty state -->
-                            <StackPanel Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="{Binding EmptyPlanVisibility}" Margin="10,20">
+                            <StackPanel Grid.Row="2" VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="{Binding EmptyPlanVisibility}" Margin="10,20">
                                 <Border Width="48" Height="48" CornerRadius="12" Background="{StaticResource RowBrush}" HorizontalAlignment="Center">
                                     <Path Data="M 12,3 L 12,15 M 12,15 L 7,10 M 12,15 L 17,10 M 4,19 L 20,19" Stroke="{StaticResource TextMutedBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stretch="Uniform" Width="22" Height="22" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                 </Border>
                                 <TextBlock Text="No archives loaded yet" FontWeight="SemiBold" FontSize="13.5" Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center" Margin="0,12,0,0"/>
                                 <TextBlock Style="{StaticResource CaptionStyle}" Text="Pick a setup folder to see its .bin files and unpacked sizes." HorizontalAlignment="Center" Margin="0,4,0,0" TextAlignment="Center" TextWrapping="Wrap"/>
                             </StackPanel>
-                            <TextBlock Grid.Row="2" Text="{Binding PlanSummary}" Foreground="{Binding PlanSummaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0" LineHeight="18"/>
+                            <TextBlock Grid.Row="3" Text="{Binding PlanSummary}" Foreground="{Binding PlanSummaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0" LineHeight="18"/>
                         </Grid>
                     </Border>
 

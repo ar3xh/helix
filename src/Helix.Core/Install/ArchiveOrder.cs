@@ -51,11 +51,13 @@ public static class ArchiveOrder
     /// <param name="toolsDirectory">Folder with arc.ini and the codec helpers (tmp folder read from setup.exe).</param>
     /// <param name="arcIniPath">Path of the extracted arc.ini, or null when the setup has none.</param>
     /// <param name="targetDirectory">Install folder. Helpers left there by an earlier run count as found.</param>
+    /// <param name="preferredOrder">Archive names in the order the user picked. Null keeps the natural order.</param>
     public static ExtractionPlan Plan(
         IReadOnlyList<ArchiveInfo> archives,
         string toolsDirectory,
         string? arcIniPath,
-        string? targetDirectory = null)
+        string? targetDirectory = null,
+        IReadOnlyList<string>? preferredOrder = null)
     {
         IReadOnlyDictionary<string, string> unpackers = ArcIni.ReadUnpackers(arcIniPath);
         int count = archives.Count;
@@ -169,9 +171,43 @@ public static class ArchiveOrder
             order.Add(index);
         }
 
-        for (int i = 0; i < count; i++)
+        // Start in the order the user picked, then add archives that were not in the list.
+        var startOrder = new List<int>(count);
+        if (preferredOrder is { Count: > 0 })
         {
-            Visit(i);
+            var used = new bool[count];
+            foreach (string name in preferredOrder)
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    if (!used[i] && archives[i].Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        startOrder.Add(i);
+                        used[i] = true;
+                        break;
+                    }
+                }
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                if (!used[i])
+                {
+                    startOrder.Add(i);
+                }
+            }
+        }
+        else
+        {
+            for (int i = 0; i < count; i++)
+            {
+                startOrder.Add(i);
+            }
+        }
+
+        foreach (int index in startOrder)
+        {
+            Visit(index);
         }
 
         // Files to copy into the tools folder for each provider archive: the helper program itself

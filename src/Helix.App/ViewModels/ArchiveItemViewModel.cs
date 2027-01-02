@@ -31,6 +31,8 @@ public sealed class ArchiveItemViewModel : ObservableObject
     private static readonly Brush FailedBrush = Freeze("#FCA5A5");
     private static readonly Brush FailedBadge = Freeze("#3F1D1D");
 
+    private string _indexText;
+    private bool _isSelected;
     private ArchiveStatus _status = ArchiveStatus.Waiting;
     private double _fraction;
     private string _statusText = "Waiting";
@@ -41,7 +43,7 @@ public sealed class ArchiveItemViewModel : ObservableObject
     public ArchiveItemViewModel(ArchiveInfo archive, int index)
     {
         Archive = archive;
-        IndexText = (index + 1).ToString("00", CultureInfo.InvariantCulture);
+        _indexText = (index + 1).ToString("00", CultureInfo.InvariantCulture);
         Name = archive.Name;
         string unpacked = archive.TotalBytes is long total
             ? HumanSize.Format(total) + " unpacked"
@@ -56,11 +58,24 @@ public sealed class ArchiveItemViewModel : ObservableObject
 
     public ArchiveInfo Archive { get; }
 
-    public string IndexText { get; }
+    public string IndexText
+    {
+        get => _indexText;
+        private set => SetProperty(ref _indexText, value);
+    }
 
     public string Name { get; }
 
     public string MetaText { get; }
+
+    /// <summary>True for the archive that the user selected to extract first.</summary>
+    public bool IsSelected
+    {
+        get => _isSelected;
+        private set => SetProperty(ref _isSelected, value);
+    }
+
+    public void SetSelected(bool selected) => IsSelected = selected;
 
     public ArchiveStatus Status => _status;
 
@@ -104,11 +119,27 @@ public sealed class ArchiveItemViewModel : ObservableObject
         ProgressVisibility = Visibility.Collapsed;
     }
 
+    /// <summary>Updates the position number shown on the card after the user moves it.</summary>
+    public void SetIndex(int index)
+    {
+        IndexText = (index + 1).ToString("00", CultureInfo.InvariantCulture);
+    }
+
     public void BeginExtract()
     {
         _status = ArchiveStatus.Extracting;
         Fraction = 0;
         StatusText = "Extracting";
+        StatusBrush = WorkingBrush;
+        BadgeBrush = WorkingBadge;
+        ProgressVisibility = Visibility.Visible;
+    }
+
+    public void BeginCheck(double archiveFraction)
+    {
+        _status = ArchiveStatus.Checked;
+        Fraction = Math.Clamp(archiveFraction, 0.0, 1.0) * 100.0;
+        StatusText = "Checking";
         StatusBrush = WorkingBrush;
         BadgeBrush = WorkingBadge;
         ProgressVisibility = Visibility.Visible;

@@ -14,4 +14,10 @@ public sealed record InstallOptions
 
     /// <summary>Check unpacked files against fitgirl.md5 (when present) before an archive is deleted.</summary>
     public bool Verify { get; init; } = true;
+
+    /// <summary>
+    /// Archive names in the order the user wants them extracted. Null or empty keeps the natural
+    /// order. Archives that hold a codec helper still go before the archives that call it.
+    /// </summary>
+    public IReadOnlyList<string>? PreferredOrder { get; init; }
 }

@@ -31,6 +31,7 @@ public sealed class MainViewModel : ObservableObject
     private readonly bool _noElevate;
     private readonly bool _startedElevated;
     private readonly StringBuilder _log = new();
+    private readonly IReadOnlyList<string> _preferredOrder;
     private CancellationTokenSource? _planCts;
     private CancellationTokenSource? _installCts;
 
@@ -76,8 +77,10 @@ public sealed class MainViewModel : ObservableObject
         _verifyHashes = args.Verify;
         _setupPath = args.Setup ?? "";
         _targetPath = args.Target ?? "";
+        _preferredOrder = args.Order;
 
         BrowseSetupCommand = new RelayCommand(BrowseSetup, () => !IsInstalling);
+        SelectArchiveCommand = new ParameterRelayCommand<ArchiveItemViewModel>(SelectArchive, item => !IsInstalling && item is not null && Archives.IndexOf(item) > 0);
         BrowseTargetCommand = new RelayCommand(BrowseTarget, () => !IsInstalling);
         InstallCommand = new AsyncRelayCommand(InstallAsync, () => CanInstall);
         CancelCommand = new RelayCommand(CancelInstall, () => IsInstalling);
@@ -112,6 +115,8 @@ public sealed class MainViewModel : ObservableObject
     public RelayCommand BrowseSetupCommand { get; }
 
     public RelayCommand BrowseTargetCommand { get; }
+
+    public ParameterRelayCommand<ArchiveItemViewModel> SelectArchiveCommand { get; }
 
     public AsyncRelayCommand InstallCommand { get; }
 
@@ -222,11 +227,14 @@ public sealed class MainViewModel : ObservableObject
             if (SetProperty(ref _hasArchives, value))
             {
                 OnPropertyChanged(nameof(EmptyPlanVisibility));
+                OnPropertyChanged(nameof(ArchivesVisibility));
             }
         }
     }
 
     public Visibility EmptyPlanVisibility => HasArchives ? Visibility.Collapsed : Visibility.Visible;
+
+    public Visibility ArchivesVisibility => HasArchives ? Visibility.Visible : Visibility.Collapsed;
 
     public bool IsInstalling
     {
@@ -248,6 +256,7 @@ public sealed class MainViewModel : ObservableObject
             BrowseSetupCommand.RaiseCanExecuteChanged();
             BrowseTargetCommand.RaiseCanExecuteChanged();
             UpdateCommand.RaiseCanExecuteChanged();
+            SelectArchiveCommand.RaiseCanExecuteChanged();
         }
     }
 
@@ -340,6 +349,67 @@ public sealed class MainViewModel : ObservableObject
     {
         CloseWhenStopped = true;
         CancelInstall();
+    }
+
+    private void SelectArchive(ArchiveItemViewModel? item)
+    {
+        if (item is null || IsInstalling)
+        {
+            return;
+        }
+
+        int index = Archives.IndexOf(item);
+        if (index <= 0)
+        {
+            return;
+        }
+
+        Archives.Move(index, 0);
+        UpdateArchiveIndexes();
+    }
+
+    private void UpdateArchiveIndexes()
+    {
+        for (int i = 0; i < Archives.Count; i++)
+        {
+            Archives[i].SetIndex(i);
+            Archives[i].SetSelected(i == 0);
+        }
+
+        SelectArchiveCommand.RaiseCanExecuteChanged();
+    }
+
+    private void ApplyPreferredOrder()
+    {
+        if (_preferredOrder.Count == 0)
+        {
+            return;
+        }
+
+        var ordered = Archives
+            .OrderBy(a => PreferredIndex(a.Name))
+            .ToList();
+        for (int i = 0; i < ordered.Count; i++)
+        {
+            int oldIndex = Archives.IndexOf(ordered[i]);
+            if (oldIndex != i)
+            {
+                Archives.Move(oldIndex, i);
+            }
+        }
+    }
+
+    private int PreferredIndex(string name)
+    {
+        for (int i = 0; i < _preferredOrder.Count; i++)
+        {
+            if (_preferredOrder[i].Equals(name, StringComparison.OrdinalIgnoreCase))
+            {
+                return i;
+            }
+        }
+
+        return int.MaxValue;
     }
 
     private void BrowseSetup()
@@ -450,6 +520,8 @@ public sealed class MainViewModel : ObservableObject
             Archives.Add(new ArchiveItemViewModel(archive, index++));
         }
 
+        ApplyPreferredOrder();
+        UpdateArchiveIndexes();
         HasArchives = Archives.Count > 0;
         PlanTitle = Archives.Count == 1 ? "Install plan \u00b7 1 archive" : $"Install plan \u00b7 {Archives.Count} archives";
         _planReady = Archives.Count > 0;
@@ -515,6 +587,12 @@ public sealed class MainViewModel : ObservableObject
         if (!Elevation.IsAdministrator() && !_noElevate && !_startedElevated)
         {
             var args = new List<string> { "--elevated", "--setup", setup, "--target", target };
+            if (Archives.Count > 0)
+            {
+                args.Add("--order");
+                args.Add(string.Join(",", Archives.Select(a => a.Name)));
+            }
+
             if (KeepSetup)
             {
                 args.Add("--keep-setup");
@@ -567,6 +645,7 @@ public sealed class MainViewModel : ObservableObject
             TargetDirectory = target,
             KeepSetup = KeepSetup,
             Verify = VerifyHashes,
+            PreferredOrder = Archives.Select(a => a.Name).ToList(),
         };
         var installer = new Installer(options, log: line => _dispatcher.BeginInvoke(() => AppendLog(line)));
         var progress = new Progress<InstallProgress>(OnProgress);
@@ -656,6 +735,9 @@ public sealed class MainViewModel : ObservableObject
             case InstallEventKind.ArchiveStarted:
                 item?.BeginExtract();
                 ProgressDetail = "Extracting " + ev.ArchiveName + " ...";
+                break;
+            case InstallEventKind.ArchiveChecking:
+                item?.BeginCheck(ev.ArchiveFraction);
                 break;
             case InstallEventKind.ArchiveProgress:
                 item?.SetFraction(ev.ArchiveFraction);

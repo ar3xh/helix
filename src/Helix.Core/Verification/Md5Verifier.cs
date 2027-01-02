@@ -101,12 +101,15 @@ public static class Md5Verifier
         string targetDirectory,
         IReadOnlyList<ArchiveEntry> entries,
         Md5List md5List,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Action<int, int>? onProgress = null)
     {
         int ok = 0;
         int bad = 0;
         var badNames = new List<string>();
         var missing = new List<string>();
+        int totalFiles = entries.Count(e => !e.IsDirectory);
+        int processed = 0;
 
         foreach (ArchiveEntry entry in entries)
         {
@@ -121,6 +124,8 @@ public static class Md5Verifier
             if (fullPath is null || info is null || !info.Exists || info.Length != entry.Size)
             {
                 missing.Add(entry.RelativePath);
+                processed++;
+                onProgress?.Invoke(processed, totalFiles);
                 continue;
             }
 
@@ -143,6 +148,9 @@ public static class Md5Verifier
                     badNames.Add(entry.RelativePath);
                 }
             }
+
+            processed++;
+            onProgress?.Invoke(processed, totalFiles);
         }
 
         return new VerificationResult(ok, bad, badNames, missing);
@@ -152,9 +160,12 @@ public static class Md5Verifier
     public static List<string> FindMissingOrWrongSize(
         string targetDirectory,
         IReadOnlyList<ArchiveEntry> entries,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Action<int, int>? onProgress = null)
     {
         var missing = new List<string>();
+        int totalFiles = entries.Count(e => !e.IsDirectory);
+        int processed = 0;
         foreach (ArchiveEntry entry in entries)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -169,6 +180,9 @@ public static class Md5Verifier
             {
                 missing.Add(entry.RelativePath);
             }
+
+            processed++;
+            onProgress?.Invoke(processed, totalFiles);
         }
 
         return missing;

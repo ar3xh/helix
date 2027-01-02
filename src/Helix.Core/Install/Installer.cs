@@ -20,7 +20,6 @@ public sealed class Installer
     private const string WorkTmpFolderName = ".helix-tmp";
     private const string HostExeName = "unarc-host-x86.exe";
     private const string InnoExtractName = "innoextract.exe";
-    private const double WeightTotal = 10000;
 
     private readonly InstallOptions _options;
     private readonly Action<string> _log;
@@ -98,8 +97,12 @@ public sealed class Installer
         Action<InstallEvent>? onEvent = null,
         CancellationToken cancellationToken = default)
     {
-        void Report(double fraction, string status) =>
-            progress?.Report(new InstallProgress(Math.Clamp(fraction, 0.0, 1.0), status));
+        double lastReported = 0;
+        void Report(double fraction, string status)
+        {
+            lastReported = Math.Clamp(fraction, 0.0, 1.0);
+            progress?.Report(new InstallProgress(lastReported, status));
+        }
 
         void Emit(InstallEvent value) => onEvent?.Invoke(value);
 
@@ -130,6 +133,17 @@ public sealed class Installer
             {
                 unknown.Add(archive.Name);
             }
+        }
+
+        double totalWeight = 0;
+        foreach (ArchiveInfo archive in archives)
+        {
+            totalWeight += WeightOf(archive);
+        }
+
+        if (totalWeight <= 0)
+        {
+            totalWeight = 1;
         }
 
         _log($"Pending      : {(unknown.Count == 0 ? HumanSize.Format(unpackTotal) : "unknown size (index unreadable)")} to unpack from {HumanSize.Format(binTotal)} of archives");
@@ -181,7 +195,7 @@ public sealed class Installer
 
             // An archive that holds codec helper programs missing from the tools folder goes first.
             string? arcIniPath = hasArcIni ? Path.Combine(toolsDir, "arc.ini") : null;
-            ExtractionPlan plan = ArchiveOrder.Plan(archives, toolsDir, arcIniPath, _targetDirectory);
+            ExtractionPlan plan = ArchiveOrder.Plan(archives, toolsDir, arcIniPath, _targetDirectory, _options.PreferredOrder);
             if (plan.MissingHelpers.Count > 0)
             {
                 throw new InstallException(
@@ -195,7 +209,7 @@ public sealed class Installer
             string plannedNames = string.Join(", ", planned.Select(p => p.Archive.Name));
             if (!plannedNames.Equals(naturalNames, StringComparison.Ordinal))
             {
-                _log($"Extraction order: {plannedNames} (archives with codec helper tools go first).");
+                _log($"Extraction order: {plannedNames} (chosen order; archives with codec helper tools go first).");
             }
 
             if (plan.NeededHelpers.Count > 0)
@@ -234,16 +248,28 @@ public sealed class Installer
             {
                 ArchiveInfo archive = step.Archive;
                 cancellationToken.ThrowIfCancellationRequested();
-                double weight = archive.TotalBytes is long totalForWeight && totalForWeight > 0
-                    ? totalForWeight
-                    : WeightTotal - baseWeight;
+                double weight = WeightOf(archive);
 
                 // A retry must not redo finished work: when every file of this archive is already
                 // in the game folder and passes the size/MD5 check, skip the extraction.
                 if (archive.Entries is not null)
                 {
+                    _log($"Checking {archive.Name} files ...");
+                    Emit(new InstallEvent(InstallEventKind.ArchiveChecking, archive.Name, 0, baseWeight / totalWeight, $"Checking {archive.Name} ..."));
                     VerificationResult precheck = await Task.Run(
-                        () => CheckArchiveFiles(_targetDirectory, archive, md5Table, _options.Verify, cancellationToken),
+                        () => CheckArchiveFiles(
+                            _targetDirectory,
+                            archive,
+                            md5Table,
+                            _options.Verify,
+                            cancellationToken,
+                            (done, total) =>
+                            {
+                                double fileFraction = total > 0 ? (double)done / total : 1.0;
+                                double overall = OverallFraction(baseWeight, weight, totalWeight, fileFraction);
+                                Report(overall, string.Create(CultureInfo.InvariantCulture, $"Checking {archive.Name} ({done}/{total}) ..."));
+                                Emit(new InstallEvent(InstallEventKind.ArchiveProgress, archive.Name, fileFraction, overall));
+                            }),
                         cancellationToken).ConfigureAwait(false);
                     if (precheck.Missing.Count == 0 && precheck.Bad == 0)
                     {
@@ -252,8 +278,8 @@ public sealed class Installer
                             ? $" ({precheck.Ok} MD5 checked)"
                             : "";
                         _log(string.Create(CultureInfo.InvariantCulture, $"  {archive.Entries.Count} file(s) already in place{md5Skipped}; skipping extraction of {archive.Name}."));
-                        Report(Math.Min(1.0, baseWeight / WeightTotal), $"{archive.Name} already in place");
-                        Emit(new InstallEvent(InstallEventKind.ArchiveSkipped, archive.Name, 1, baseWeight / WeightTotal, "Already in place", 0, archive.Entries.Count));
+                        Report(baseWeight / totalWeight, $"{archive.Name} already in place");
+                        Emit(new InstallEvent(InstallEventKind.ArchiveSkipped, archive.Name, 1, baseWeight / totalWeight, "Already in place", 0, archive.Entries.Count));
                         totalEntries += archive.Entries.Count;
                         verified[archive.Name] = precheck.Ok;
 
@@ -265,25 +291,24 @@ public sealed class Installer
                             _log($"  Copied {skippedHelpers} codec helper file(s) into the tools folder.");
                         }
 
-                        long freedSkip = DeleteFile(archive.FullPath);
+                        long freedSkip = TryDeleteArchive(archive);
                         installedBytes += archive.TotalBytes ?? 0;
                         freedBytes += freedSkip;
                         filesInstalled += archive.Entries.Count;
-                        _log($"  Deleted {archive.Name} (freed {HumanSize.Format(freedSkip)}).");
-                        Emit(new InstallEvent(InstallEventKind.ArchiveDeleted, archive.Name, 1, Math.Min(1.0, baseWeight / WeightTotal), null, freedSkip));
+                        Emit(new InstallEvent(InstallEventKind.ArchiveDeleted, archive.Name, 1, baseWeight / totalWeight, null, freedSkip));
                         continue;
                     }
                 }
 
                 _log($"Extracting {archive.Name} ({HumanSize.Format(archive.SizeBytes)}) ...");
-                Emit(new InstallEvent(InstallEventKind.ArchiveStarted, archive.Name, 0, baseWeight / WeightTotal));
+                Emit(new InstallEvent(InstallEventKind.ArchiveStarted, archive.Name, 0, baseWeight / totalWeight));
                 var stopwatch = Stopwatch.StartNew();
 
                 ExtractionOutcome extracted = await UnarcHost.ExtractAsync(
                     new UnarcHostRequest(Path.Combine(toolsDir, HostExeName), toolsDir, archive, _targetDirectory, workTmp, hasArcIni),
                     update =>
                     {
-                        double overall = (baseWeight + (update.ArchiveFraction * weight)) / WeightTotal;
+                        double overall = OverallFraction(baseWeight, weight, totalWeight, update.ArchiveFraction);
                         Report(overall, update.Status);
                         Emit(new InstallEvent(InstallEventKind.ArchiveProgress, archive.Name, update.ArchiveFraction, overall, update.Status));
                     },
@@ -299,7 +324,7 @@ public sealed class Installer
 
                     _log(message);
                     _log($"{archive.Name} was NOT deleted. Fix the problem and run again to retry.");
-                    Emit(new InstallEvent(InstallEventKind.ArchiveFailed, archive.Name, 0, baseWeight / WeightTotal, "Extraction failed"));
+                    Emit(new InstallEvent(InstallEventKind.ArchiveFailed, archive.Name, 0, baseWeight / totalWeight, "Extraction failed"));
                     okAll = false;
                     outcome = InstallOutcome.Failed;
                     break;
@@ -307,13 +332,24 @@ public sealed class Installer
 
                 stopwatch.Stop();
                 baseWeight += weight;
-                Report(Math.Min(1.0, baseWeight / WeightTotal), $"{archive.Name} done");
+                Report(baseWeight / totalWeight, $"{archive.Name} done");
 
                 // Check the files of this archive before its .bin is removed.
                 if (archive.Entries is not null)
                 {
+                    _log($"Checking {archive.Name} files ...");
+                    Emit(new InstallEvent(InstallEventKind.ArchiveChecking, archive.Name, 1, baseWeight / totalWeight, $"Checking {archive.Name} ..."));
                     VerificationResult check = await Task.Run(
-                        () => CheckArchiveFiles(_targetDirectory, archive, md5Table, _options.Verify, cancellationToken),
+                        () => CheckArchiveFiles(
+                            _targetDirectory,
+                            archive,
+                            md5Table,
+                            _options.Verify,
+                            cancellationToken,
+                            (done, total) =>
+                            {
+                                Report(baseWeight / totalWeight, string.Create(CultureInfo.InvariantCulture, $"Checking {archive.Name} ({done}/{total}) ..."));
+                            }),
                         cancellationToken).ConfigureAwait(false);
 
                     if (check.Missing.Count > 0 || check.Bad > 0)
@@ -321,7 +357,7 @@ public sealed class Installer
                         string badNames = string.Join(", ", check.Missing.Concat(check.BadNames).Take(5));
                         _log($"  check failed for {archive.Name}: {check.Missing.Count} missing, {check.Bad} bad{(badNames.Length > 0 ? ": " + badNames : "")}");
                         _log($"{archive.Name} was NOT deleted. Run again to retry.");
-                        Emit(new InstallEvent(InstallEventKind.ArchiveFailed, archive.Name, 1, baseWeight / WeightTotal, "File check failed"));
+                        Emit(new InstallEvent(InstallEventKind.ArchiveFailed, archive.Name, 1, baseWeight / totalWeight, "File check failed"));
                         okAll = false;
                         outcome = InstallOutcome.Failed;
                         break;
@@ -333,12 +369,12 @@ public sealed class Installer
                         ? $" ({check.Ok} MD5 checked)"
                         : "";
                     _log(string.Create(CultureInfo.InvariantCulture, $"  {archive.Entries.Count} file(s) OK{md5Text} in {stopwatch.Elapsed.TotalSeconds:0} s."));
-                    Emit(new InstallEvent(InstallEventKind.ArchiveCompleted, archive.Name, 1, baseWeight / WeightTotal, null, 0, archive.Entries.Count));
+                    Emit(new InstallEvent(InstallEventKind.ArchiveCompleted, archive.Name, 1, baseWeight / totalWeight, null, 0, archive.Entries.Count));
                 }
                 else
                 {
                     _log(string.Create(CultureInfo.InvariantCulture, $"  extracted in {stopwatch.Elapsed.TotalSeconds:0} s."));
-                    Emit(new InstallEvent(InstallEventKind.ArchiveCompleted, archive.Name, 1, baseWeight / WeightTotal));
+                    Emit(new InstallEvent(InstallEventKind.ArchiveCompleted, archive.Name, 1, baseWeight / totalWeight));
                 }
 
                 // Helper programs of external codecs must sit in the tools folder for the next archives.
@@ -350,12 +386,11 @@ public sealed class Installer
                 }
 
                 // The files are in place and checked: free this archive's space before the next one.
-                long freed = DeleteFile(archive.FullPath);
+                long freed = TryDeleteArchive(archive);
                 installedBytes += archive.TotalBytes ?? 0;
                 freedBytes += freed;
                 filesInstalled += archive.Entries?.Count ?? 0;
-                _log($"  Deleted {archive.Name} (freed {HumanSize.Format(freed)}).");
-                Emit(new InstallEvent(InstallEventKind.ArchiveDeleted, archive.Name, 1, Math.Min(1.0, baseWeight / WeightTotal), null, freed));
+                Emit(new InstallEvent(InstallEventKind.ArchiveDeleted, archive.Name, 1, baseWeight / totalWeight, null, freed));
             }
 
             if (okAll)
@@ -409,7 +444,7 @@ public sealed class Installer
         {
             TryDeleteDirectory(workTmp);
             TryDeleteDirectory(workDirectory);
-            Report(okAll ? 1.0 : 0.0, outcome == InstallOutcome.Cancelled ? "Stopped" : okAll ? "Done" : "Failed");
+            Report(okAll ? 1.0 : lastReported, outcome == InstallOutcome.Cancelled ? "Stopped" : okAll ? "Done" : "Failed");
         }
 
         List<string> remaining = archives.Where(a => File.Exists(a.FullPath)).Select(a => a.Name).ToList();
@@ -532,12 +567,44 @@ public sealed class Installer
         ArchiveInfo archive,
         Md5List md5Table,
         bool verify,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Action<int, int>? onProgress = null)
     {
         IReadOnlyList<ArchiveEntry> entries = archive.Entries ?? Array.Empty<ArchiveEntry>();
         return verify
-            ? Md5Verifier.Verify(targetDirectory, entries, md5Table, cancellationToken)
-            : new VerificationResult(0, 0, Array.Empty<string>(), Md5Verifier.FindMissingOrWrongSize(targetDirectory, entries, cancellationToken));
+            ? Md5Verifier.Verify(targetDirectory, entries, md5Table, cancellationToken, onProgress)
+            : new VerificationResult(0, 0, Array.Empty<string>(), Md5Verifier.FindMissingOrWrongSize(targetDirectory, entries, cancellationToken, onProgress));
+    }
+
+    /// <summary>Progress weight of one archive: its unpacked size, or its archive size when the size is unknown.</summary>
+    internal static double WeightOf(ArchiveInfo archive) =>
+        archive.TotalBytes is long total && total > 0 ? total : Math.Max(1, archive.SizeBytes);
+
+    /// <summary>Overall progress 0..1 from the finished archive weight and the current archive fraction.</summary>
+    internal static double OverallFraction(double doneWeight, double currentWeight, double totalWeight, double archiveFraction)
+    {
+        if (totalWeight <= 0)
+        {
+            return archiveFraction >= 1.0 ? 1.0 : 0.0;
+        }
+
+        double value = (doneWeight + Math.Clamp(archiveFraction, 0.0, 1.0) * currentWeight) / totalWeight;
+        return Math.Clamp(value, 0.0, 1.0);
+    }
+
+    private long TryDeleteArchive(ArchiveInfo archive)
+    {
+        try
+        {
+            long freed = DeleteFile(archive.FullPath);
+            _log($"  Deleted {archive.Name} (freed {HumanSize.Format(freed)}).");
+            return freed;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            _log($"  Could not delete {archive.Name}: {e.Message}. It stays on disk.");
+            return 0;
+        }
     }
 
     private Md5List LoadMd5List(bool verify)

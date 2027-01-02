@@ -51,6 +51,14 @@ public partial class MainWindow : Window
 
     private void OnLogTextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e) => LogBox.ScrollToEnd();
 
+    private void OnArchiveCardClick(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: ArchiveItemViewModel item } && DataContext is MainViewModel vm)
+        {
+            vm.SelectArchiveCommand.Execute(item);
+        }
+    }
+
     private void OnFolderDragOver(object sender, DragEventArgs e)
     {
         e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
